@@ -18,8 +18,8 @@
 #include <WebView2.h>
 #define ROOT L"https://tigre.invalid/"
 #define HOME ROOT L"index.html"
-#define TITLE L"Tigre Financeiro"
-#define CLASS L"TigreFinanceiroV2Local"
+#define TITLE L"Tigre Financeiro 3.0 Beta"
+#define CLASS L"TigreFinanceiroBeta3"
 #define CAP 52000000
 #define TRY(x) do{ HRESULT status=(x); if(FAILED(status))return fatal(L"Falha ao iniciar a interface WebView2.",status); }while(0)
 
@@ -57,7 +57,7 @@ static BOOL path(WCHAR *out,const WCHAR *leaf){
 }
 static BOOL paths(void){
  if(FAILED(SHGetFolderPathW(NULL,CSIDL_LOCAL_APPDATA|CSIDL_FLAG_CREATE,NULL,SHGFP_TYPE_CURRENT,dir)))return FALSE;
- if(wcslen(dir)>MAX_PATH-70||!PathAppendW(dir,L"TigreFinanceiro"))return FALSE;
+ if(wcslen(dir)>MAX_PATH-70||!PathAppendW(dir,L"TigreFinanceiroBeta"))return FALSE;
  if(!CreateDirectoryW(dir,NULL)&&GetLastError()!=ERROR_ALREADY_EXISTS)return FALSE;
  return path(primary,L"orcamento.dat")&&path(previous,L"anterior.dat")&&path(profile,L"Interface");
 }
@@ -176,6 +176,7 @@ static HRESULT CALLBACK serve(ICoreWebView2WebResourceRequestedEventHandler *sel
  if(FAILED(ICoreWebView2WebResourceRequestedEventArgs_get_Request(args,&req)))return E_FAIL;
  LPWSTR uri=NULL;ICoreWebView2WebResourceRequest_get_Uri(req,&uri);
  ICoreWebView2WebResourceRequest_Release(req);
+ if(uri&&(!wcsncmp(uri,L"https://identitytoolkit.googleapis.com/",39)||!wcsncmp(uri,L"https://securetoken.googleapis.com/",35)||!wcsncmp(uri,L"https://firestore.googleapis.com/",33))){CoTaskMemFree(uri);return S_OK;}
  struct Asset {const wchar_t *url,*type;int id;};
  static const struct Asset assets[]={
   {HOME,L"text/html; charset=utf-8",201},
@@ -192,7 +193,7 @@ static HRESULT CALLBACK serve(ICoreWebView2WebResourceRequestedEventHandler *sel
  }
  CoTaskMemFree(uri);
  WCHAR headers[640];
- swprintf(headers,640,L"Content-Type: %ls\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n",type);
+ swprintf(headers,640,L"Content-Type: %ls\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n",type);
  IStream *stream=bytes?SHCreateMemStream(bytes,size):NULL;
  ICoreWebView2WebResourceResponse *res=NULL;
  HRESULT hr=ICoreWebView2Environment_CreateWebResourceResponse(environment,stream,bytes?200:404,bytes?L"OK":L"Not Found",headers,&res);
@@ -278,7 +279,7 @@ static LRESULT CALLBACK dispatch(HWND w,UINT code,WPARAM wp,LPARAM lp){
 }
 typedef HRESULT (STDAPICALLTYPE *StartFn)(PCWSTR,PCWSTR,ICoreWebView2EnvironmentOptions*,ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler*);
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE unused,PWSTR cmd,int show){
- HANDLE single=CreateMutexW(NULL,FALSE,L"Local\\TigreFinanceiro-2.0");
+ HANDLE single=CreateMutexW(NULL,FALSE,L"Local\\TigreFinanceiro-Beta3");
  if(!single||GetLastError()==ERROR_ALREADY_EXISTS){
   HWND old=FindWindowW(CLASS,NULL);if(old){ShowWindow(old,SW_RESTORE);SetForegroundWindow(old);}return 0;
  }

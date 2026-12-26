@@ -1,11 +1,12 @@
 'use client'
-import { desktop, exportWindows } from '@/lib/local'
+import { android, exportAndroid, desktop, exportWindows } from '@/lib/local'
 import { useState, useEffect, useEffectEvent } from 'react'
 import { Bell, CalendarPlus, Copy, ExternalLink, PiggyBank, ShieldCheck, Sparkles } from 'lucide-react'
 import { cash, today, days, label } from '@/lib/money'
 import { Dialog, type Summary, type Money, Warning } from './ui'
 export async function download(content: BlobPart, name: string, type: string) {
   const file = new Blob([content], { type })
+  if (android) return exportAndroid(file,name)
   if (desktop) return exportWindows(file, name)
   const url = URL.createObjectURL(file)
   const link = document.createElement('a')
@@ -42,7 +43,7 @@ export function Reminder({
       'RRULE:FREQ=DAILY',
       'SUMMARY:Fez alguma compra hoje?',
       'DESCRIPTION:Registre no Tigre Financeiro',
-      ...(desktop ? [] : ['URL:' + location.origin + '/?registrar=1']),
+      ...(desktop || android ? [] : ['URL:' + location.origin + '/?registrar=1']),
       'BEGIN:VALARM',
       'ACTION:DISPLAY',
       'TRIGGER:PT0M',
@@ -80,7 +81,7 @@ export function Reminder({
           className="primary"
           disabled={!time}
           onClick={async () => {
-            if (!desktop && 'Notification' in window && Notification.permission === 'default') {
+            if (!desktop && !android && 'Notification' in window && Notification.permission === 'default') {
               try {
                 await Notification.requestPermission()
               } catch {}

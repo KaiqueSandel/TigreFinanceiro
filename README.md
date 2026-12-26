@@ -1,3 +1,5 @@
+> **Prévia 3.0 para Android e Windows** · [Instalação, migração e sincronização opcional](docs/beta.md). Os botões abaixo apontam para a versão estável.
+
 <div align="center">
   <img src="public/tigre192.png" width="108" alt="Ícone do Tigre Financeiro">
 
@@ -46,7 +48,7 @@ O assistente interpreta o texto localmente. Nenhum comando movimenta dinheiro no
 
 ## Seus dados
 
-O Windows usa a proteção de dados da conta local. O navegador guarda cada orçamento no IndexedDB. Não há sincronização automática. Para transferir dados, use o backup com senha. Um PDF ou CSV exportado contém informações legíveis e não substitui o backup.
+O Windows usa a proteção de dados da conta local. O navegador guarda cada orçamento no IndexedDB. Na 2.2 não há sincronização automática. Na prévia 3.0 ela é opcional. Para transferir dados, use o backup com senha. Um PDF ou CSV exportado contém informações legíveis e não substitui o backup.
 
 **Nunca anexe dados pessoais, extratos, arquivos de perfil ou senhas a uma issue.** Para reproduzir um erro, use a demonstração e valores fictícios.
 

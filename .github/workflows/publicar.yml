@@ -65,7 +65,7 @@ jobs:
 
   publicar:
     needs: verificar
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'KaiqueSandel/TigreFinanceiro'
+    if: needs.verificar.outputs.versao != '3.0.0' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'KaiqueSandel/TigreFinanceiro'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     concurrency: tigre-publicacao

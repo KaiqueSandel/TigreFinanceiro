@@ -66,6 +66,13 @@ const bridge: Bridge | undefined =
   typeof window !== 'undefined' && location.origin === 'https://tigre.invalid'
     ? (window as unknown as { chrome?: { webview: Bridge } }).chrome?.webview
     : undefined
+declare global {
+  interface Window {saveAndroid?:(name:string,content:string,type:string)=>Promise<void>}
+}
+export const android=typeof window!=='undefined' && !!window.saveAndroid
+export async function exportAndroid(file:Blob,name:string){
+ await window.saveAndroid!(name,b64(new Uint8Array(await file.arrayBuffer())),file.type.split(';')[0]||'application/octet-stream')
+}
 export const desktop = !!bridge
 export function native(cmd: string): Promise<string> {
   if (!bridge) return Promise.reject(Error('A janela do aplicativo está indisponível.'))

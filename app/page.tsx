@@ -68,7 +68,8 @@ import {
 } from './ui'
 import { EntryForm, Importer, Remove, Setup, type EntryParams } from './forms'
 import { Learn, Reminder, useDaily, download } from './tools'
-import { desktop, readLocal, writeLocal } from '@/lib/local'
+import { CloudPanel } from './cloud-panel'
+import { android, desktop, readLocal, writeLocal } from '@/lib/local'
 import { analyze } from '@/lib/analysis'
 import { Report, Plan, Copies } from './extras'
 const nav = [
@@ -128,7 +129,7 @@ export default function App() {
   const locked = useRef(false)
   useEffect(() => {
     const d = today()
-    if (!desktop && 'serviceWorker' in navigator)
+    if (!desktop && !android && 'serviceWorker' in navigator)
       navigator.serviceWorker.register('/sw.js').catch(() => {})
     let ok = true
     readLocal()
@@ -559,6 +560,7 @@ export default function App() {
             {links[4]}
             {links[5]}
           </nav>
+          <small className="betaVersion">3.0 · Versão de teste</small>
           <nav className="foot">{sideActions}</nav>
           <button className="user" onClick={jumpProfile}>
             <i>{avatar}</i>
@@ -606,6 +608,17 @@ export default function App() {
               </button>
             )}
           </div>
+          <CloudPanel visible={tab===6} local={demo?null:data} rev={rev} blocked={!!popup||busy}
+            go={()=>navigate(6)} save={async next=>{
+              if(locked.current)throw Error('Gravação em andamento')
+              locked.current=true
+              block(true)
+              try{
+                setRev(await writeLocal(next,rev))
+                set(next);setDemo(false);msg([]);filter(defaultQuery)
+                say('Perfil atualizado pela sincronização')
+              }finally{locked.current=false;block(false)}
+            }}/>
           {demo && (
             <div className="demoBanner row between wrap">
               <span>
@@ -924,9 +937,9 @@ export default function App() {
                   <HardDrive />
                   <span className="grow">
                     <b>
-                      {desktop ? 'Armazenamento local no Windows' : 'Armazenamento neste navegador'}
+                      {android?'Armazenamento no Android':desktop ? 'Armazenamento local no Windows' : 'Armazenamento neste navegador'}
                     </b>
-                    <small>Sem sincronização na nuvem. Use um backup para trocar de aparelho.</small>
+                    <small>Faça uma cópia antes de migrar ou conectar outro aparelho.</small>
                   </span>
                   <button className="soft" onClick={() => pop('copies')}>
                     <ShieldCheck />
@@ -975,8 +988,8 @@ export default function App() {
                   },
                   {
                     i: Plus,
-                    n: desktop ? 'Sobre a versão Windows' : 'Instalar aplicativo',
-                    s: desktop
+                    n: android?'Sobre o Tigre para Android':desktop ? 'Sobre a versão Windows' : 'Instalar aplicativo',
+                    s: android?"Tigre Financeiro 3.0 · Testes":desktop
                       ? 'Tigre Financeiro ' + version + ' · Windows x64'
                       : 'Acesso pelo celular ou computador',
                     fn: () => pop('install'),
@@ -1281,7 +1294,8 @@ export default function App() {
             </div>
           </Dialog>
         )}
-        {popup === 'install' && !desktop && (
+        {popup === 'install' && android && <Dialog title="Tigre Financeiro · Android Beta" close={close}><p>Os dados locais são apagados ao desinstalar. Exporte um backup antes de trocar de versão.</p></Dialog>}
+        {popup === 'install' && !desktop && !android && (
           <Dialog title="Instalar o Tigre" close={close}>
             <div className="stack">
               <p>
@@ -1331,7 +1345,7 @@ export default function App() {
                 duas vezes.
               </p>
               <button className="soft" onClick={() => pop('install')}>
-                {desktop ? 'Sobre o aplicativo' : 'Instalar no celular ou computador'}
+                {desktop || android ? 'Sobre o aplicativo' : 'Instalar no celular ou computador'}
               </button>
               <button className="primary" onClick={jumpProfile}>
                 {profileAction}

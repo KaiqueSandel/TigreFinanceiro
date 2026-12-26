@@ -31,7 +31,7 @@ import {
   validDate,
 } from '@/lib/money'
 import { analyze, contribution, forecast, percent } from '@/lib/analysis'
-import { desktop, backup, restore, readLocal, native, validate } from '@/lib/local'
+import { android, desktop, backup, restore, readLocal, native, validate } from '@/lib/local'
 import { Dialog, Empty, Warning, type Money } from './ui'
 import { download } from './tools'
 import type { EntryParams } from './forms'
@@ -679,7 +679,7 @@ export function Copies({
                   <RotateCcw />
                   Conferir versão anterior
                 </button>
-                {!desktop && (
+                {!desktop && !android && (
                   <>
                     <p>
                       Usava o Tigre antes desta atualização? Você pode consultar o orçamento antigo da
@@ -722,7 +722,7 @@ export function Copies({
                     Arquivo do Tigre
                     <input
                       type="file"
-                      accept=".tigre"
+                      accept={android?"*/*":".tigre"}
                       onChange={(e) => choose(e.target.files?.[0] || null)}
                     />
                   </label>
@@ -805,7 +805,7 @@ export function Copies({
             )}
             {!desktop && (
               <small>
-                Limpar os dados do navegador pode apagar seu orçamento local. Guarde uma cópia externa.
+                Limpar os dados do aplicativo ou navegador pode apagar seu orçamento local. Guarde uma cópia externa.
               </small>
             )}
             {busy && <small>Processando…</small>}

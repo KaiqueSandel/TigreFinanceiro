@@ -1,0 +1,11 @@
+{
+  "appId": "io.github.kaiquesandel.tigre.preview",
+  "appName": "Tigre Financeiro Beta",
+  "webDir": "outputs/android",
+  "android": {
+    "loggingBehavior": "none",
+    "allowMixedContent": false,
+    "adjustMarginsForEdgeToEdge": "force",
+    "webContentsDebuggingEnabled": false
+  }
+}

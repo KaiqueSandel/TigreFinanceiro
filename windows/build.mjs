@@ -17,6 +17,7 @@ const licenseList = [
   join(sdk, 'LICENSE.txt'),
   join(sdk, 'NOTICE.txt'),
   'public/inter-license.txt',
+  'native/Firebase-Android-Apache.txt',
   ...[
     'react/LICENSE',
     'react-dom/LICENSE',

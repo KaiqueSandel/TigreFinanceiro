@@ -1,3 +1,10 @@
+## 3.0.0-beta.1 · Testes
+
+- Android com Capacitor e exportação pelo seletor de documentos.
+- Windows com armazenamento isolado para testar a migração.
+- Sincronização opcional, criptografia local antes do envio, revisão e tratamento de conflitos.
+- [Guia da prévia](docs/beta.md).
+
 # Histórico do Tigre Financeiro
 
 ## 2.2.0 · 26 de dezembro de 2026

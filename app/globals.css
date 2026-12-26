@@ -2426,3 +2426,10 @@ li + li {
 .salaryResult details[open] svg {transform: rotate(180deg)}
 .salaryResult details p {margin-top:6px}
 @media(max-width:360px){.salaryCalc .fields{grid-template-columns:1fr}.salaryCalc .row{flex-direction:column;align-items:stretch}}
+.syncCard {margin-bottom:var(--gap)}
+.syncCard summary {cursor:pointer;color:var(--violet);font-weight:600;padding:8px 0}
+.syncCard form {margin-top:14px;max-width:580px}
+.syncTag {display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:14px;background:#251f33;color:#dac4ff;font-size:.84rem;line-height:1.4}
+button.syncTag {margin:0 0 12px;border:1px solid #473562}
+.syncTag svg {width:17px;height:17px;flex:none}
+.betaVersion {display:block;color:var(--amber);padding:8px 16px}

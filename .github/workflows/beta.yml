@@ -1,0 +1,97 @@
+name: Tigre 3 • Android e Windows
+"on":
+  push:
+    branches: [tigre-3-android]
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verificar aplicativo, acesso e sincronização
+        run: |
+          npm ci
+          npm run check
+          curl -fsSL --retry 3 https://storage.googleapis.com/firebase-preview-drop/emulator/cloud-firestore-emulator-v1.19.8.jar -o "$RUNNER_TEMP/emu.jar"
+          echo "9d43599ed6151199e8d604dc87fac51218e49e5f3a48519b1ae560bbe5e3382d  $RUNNER_TEMP/emu.jar" | sha256sum -c -
+          java -jar "$RUNNER_TEMP/emu.jar" --host 127.0.0.1 --port 8789 --rules firestore.rules --project_id demo-tigre >"$RUNNER_TEMP/emu.log" 2>&1 &
+          emulator=$!
+          trap 'kill "$emulator" || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 2 http://127.0.0.1:8789/
+          TIGRE_EMULATOR=1 npm test
+      - name: Compilar e validar APK assinado para testes
+        run: |
+          npm run build:android
+          (cd android && bash gradlew --no-daemon :app:assembleDebug)
+          mkdir release
+          apk=release/TigreFinanceiro-beta.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$apk"
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$tools" verify --print-certs "$apk"
+          "$(dirname "$tools")/aapt" dump badging "$apk" > "$RUNNER_TEMP/package.txt"
+          grep "package: name='io.github.kaiquesandel.tigre.preview'.*versionName='3.0.0-beta.1'" "$RUNNER_TEMP/package.txt"
+          unzip -p "$apk" assets/public/app.js | cmp - outputs/android/app.js
+          unzip -p "$apk" assets/public/style.css | cmp - app/globals.css
+      - name: Preparar o SDK do WebView2 e o compilador
+        run: |
+          python3 -m venv "$RUNNER_TEMP/build-env"
+          "$RUNNER_TEMP/build-env/bin/pip" install ziglang==0.13.0 pefile==2024.8.26
+          sdk="$RUNNER_TEMP/webview2"
+          curl -fLsS --retry 3 https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.2903.40/microsoft.web.webview2.1.0.2903.40.nupkg -o webview2.zip
+          echo "ef128016dd1e51c59178c827ed5b8aa3322c57afa8675d930f8109505542ad74  webview2.zip" | sha256sum -c -
+          unzip -q webview2.zip -d "$sdk"
+          zigdir=$("$RUNNER_TEMP/build-env/bin/python" -c 'import pathlib, ziglang; print(pathlib.Path(ziglang.__file__).parent)')
+          cp "$zigdir/lib/libc/include/any-windows-any/eventtoken.h" "$sdk/build/native/include/EventToken.h"
+          echo "ZIG=$zigdir/zig" >> "$GITHUB_ENV"
+          echo "WEBVIEW2_SDK=$sdk" >> "$GITHUB_ENV"
+      - name: Gerar e validar EXE, código e somas
+        run: |
+          npm run build:windows
+          "$RUNNER_TEMP/build-env/bin/python" windows/verify.py
+          cp outputs/win/TigreFinanceiro.exe release/TigreFinanceiro-beta.exe
+          git archive --format=zip --prefix=TigreFinanceiro-3.0.0-beta.1/ -o release/TigreFinanceiro-fonte.zip HEAD
+          cd release
+          unzip -tq TigreFinanceiro-fonte.zip
+          sha256sum *.apk *.exe *.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v6
+        with:
+          name: tigre-beta-${{ github.run_id }}-${{ github.run_attempt }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+  previa:
+    needs: validar
+    if: github.repository == 'KaiqueSandel/TigreFinanceiro' && startsWith(github.event.head_commit.message, '[beta.1]')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: tigre-beta-${{ github.run_id }}-${{ github.run_attempt }}
+          path: release
+      - name: Publicar prévia sem alterar a estável
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/tigre-3-android" --jq .sha)" = "$GITHUB_SHA"
+          tag=v3.0.0-beta.1
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Tigre Financeiro 3.0 • Beta 1" \
+            --notes "Prévia de teste. Use dados fictícios. APK de depuração com assinatura temporária e EXE x64 sem assinatura, separado da 2.2. A sincronização é opcional e requer Firebase próprio. Ainda sem validação em dispositivos físicos. Consulte https://github.com/KaiqueSandel/TigreFinanceiro/blob/$GITHUB_SHA/docs/beta.md" \
+            TigreFinanceiro-beta.apk TigreFinanceiro-beta.exe TigreFinanceiro-fonte.zip SHA256SUMS.txt
