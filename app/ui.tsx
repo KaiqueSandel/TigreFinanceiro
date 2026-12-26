@@ -254,19 +254,33 @@ export function Line({
       <span className="lineName">
         <b>{x.name}</b>
         <small className={late ? 'red' : ''}>
-          {mode === 'due'
-            ? (late ? 'Venceu em ' + due : due === 'Hoje' ? 'Vence hoje' : 'Vence em ' + due) + detail
-            : (mode === 'recent' ? x.category : dateBR(x.day) + ' · ' + x.category) + detail}
+          {x.scheduled && mode === 'due'
+            ? 'Agendado para ' + due
+            : mode === 'due'
+              ? (late ? 'Venceu em ' + due : due === 'Hoje' ? 'Vence hoje' : 'Vence em ' + due) + detail
+              : (mode === 'recent' ? x.category : dateBR(x.day) + ' · ' + x.category) + detail}
         </small>
       </span>
       {mode === 'recent' && <span className="lineDate">{due}</span>}
       {mode !== 'due' && (
-        <span className={'status ' + (x.paid ? 'green' : late ? 'red' : 'amber')}>
-          {x.paid ? (x.income ? 'Recebido' : 'Pago') : late ? 'Em atraso' : 'Pendente'}
+        <span
+          className={
+            'status ' + (x.scheduled ? 'scheduled' : x.paid ? 'green' : late ? 'red' : 'amber')
+          }
+        >
+          {x.scheduled
+            ? 'Agendado'
+            : x.paid
+              ? x.income
+                ? 'Recebido'
+                : 'Pago'
+              : late
+                ? 'Em atraso'
+                : 'Pendente'}
         </span>
       )}
       <span className={'lineVal ' + (x.income ? 'green' : '')}>
-        {mode !== 'due' && (x.income ? '+ ' : '− ')}
+        {(mode !== 'due' || x.scheduled) && (x.income ? '+ ' : '− ')}
         {fmt(x.cents)}
       </span>
       {mode !== 'due' && <Ellipsis className="more" />}
@@ -344,7 +358,14 @@ export function Balance({
             {hidden ? <EyeOff /> : <Eye />}
           </button>
         </div>
-        <strong className={'bigmoney ' + (fmt(t.free).length > 13 ? 'long' : '')}>{fmt(t.free)}</strong>
+        <strong className={'bigmoney ' + (fmt(t.available).length > 13 ? 'long' : '')}>
+          {fmt(t.available)}
+        </strong>
+        {(t.scheduledIn > 0 || t.scheduledOut > 0) && (
+          <button className="projected" onClick={explain}>
+            Saldo previsto <b>{fmt(t.free)}</b>
+          </button>
+        )}
       </div>
       <button className="balFoot" onClick={explain} aria-label="Entender renda e saldo devedor">
         <span className="metric">

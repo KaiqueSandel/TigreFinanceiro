@@ -86,8 +86,8 @@ writeFileSync(
 207 RCDATA "tigre192.png"
 208 RCDATA "licencas.txt"
 1 VERSIONINFO
-FILEVERSION 2,0,0,0
-PRODUCTVERSION 2,0,0,0
+FILEVERSION 2,1,0,0
+PRODUCTVERSION 2,1,0,0
 FILEOS 0x40004
 FILETYPE 1
 BEGIN
@@ -99,8 +99,8 @@ BEGIN
     VALUE "ProductName", "Tigre Financeiro"
     VALUE "InternalName", "TigreFinanceiro"
     VALUE "OriginalFilename", "TigreFinanceiro.exe"
-    VALUE "FileVersion", "2.0.0.0"
-    VALUE "ProductVersion", "2.0"
+    VALUE "FileVersion", "2.1.0.0"
+    VALUE "ProductVersion", "2.1"
   END
  END
  BLOCK "VarFileInfo"

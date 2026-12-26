@@ -130,6 +130,11 @@ export async function reportPDF(db: Ledger, m: string, now: string, demo: boolea
       cash(t.debt) +
       ' em aberto, pelo mês do vencimento.',
   )
+  if (t.scheduledIn || t.scheduledOut) {
+    line('Saldo disponível no orçamento', cash(t.available))
+    line('Entradas agendadas na previsão', cash(t.scheduledIn))
+    line('Saídas agendadas já incluídas nas despesas', cash(t.scheduledOut))
+  }
   line('Comprometimento da renda • ' + t.health, percent(t.used), t.used >= 80 ? red : violet)
   line(
     t.spent > t.limit ? 'Acima do limite de 80%' : 'Margem até o limite de 80%',
@@ -178,9 +183,10 @@ export async function reportPDF(db: Ledger, m: string, now: string, demo: boolea
         lim.ratio >= 100 ? red : ink,
       )
   }
-  if (next.expenses.length) {
+  if (next.expenses.length || next.scheduledIn) {
     title('Mês seguinte')
     line('Compromissos já lançados', cash(next.spent))
+    if (next.scheduledIn) line('Entradas agendadas', cash(next.scheduledIn))
   }
   para(
     'A comparação considera os meses inteiros conforme os dados cadastrados até a emissão. O saldo previsto pode diferir do saldo bancário.',
@@ -215,7 +221,15 @@ export async function reportPDF(db: Ledger, m: string, now: string, demo: boolea
       )
       text(item.category, 290, y, 9, regular, ink, 85)
       text(
-        item.paid ? (item.income ? 'Recebido' : 'Pago') : item.day < now ? 'Em atraso' : 'Pendente',
+        item.scheduled
+          ? 'Agendado'
+          : item.paid
+            ? item.income
+              ? 'Recebido'
+              : 'Pago'
+            : item.day < now
+              ? 'Em atraso'
+              : 'Pendente',
         379,
         y,
         9,

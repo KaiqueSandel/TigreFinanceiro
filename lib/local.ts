@@ -15,12 +15,14 @@ const item = z
     cents: positive,
     income: z.boolean(),
     paid: z.boolean(),
+    scheduled: z.boolean().optional(),
     bought: date.optional(),
     source: z.string().max(180).optional(),
     group: key.optional(),
     index: z.number().int().positive().max(600).optional(),
     count: z.number().int().positive().max(600).optional(),
   })
+  .refine((x) => !x.scheduled || (!x.paid && !x.group && !x.count && !x.index))
   .refine((x) => !x.group || (!!x.bought && !!x.count && !!x.index && x.index <= x.count))
 const schema = z
   .object({

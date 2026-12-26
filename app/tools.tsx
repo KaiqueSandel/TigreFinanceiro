@@ -149,9 +149,27 @@ export function useDaily(time: string, onDay: (day: string) => void, notify: () 
     }
     check()
     const timer = setInterval(check, 25000)
+    let rollover: ReturnType<typeof setTimeout>
+    function atMidnight() {
+      const midnight = new Date()
+      midnight.setHours(24, 0, 0, 0)
+      rollover = setTimeout(
+        () => {
+          check()
+          atMidnight()
+        },
+        Math.max(1, midnight.getTime() - Date.now() + 50),
+      )
+    }
+    atMidnight()
+    window.addEventListener('focus', check)
+    window.addEventListener('pageshow', check)
     document.addEventListener('visibilitychange', check)
     return () => {
       clearInterval(timer)
+      clearTimeout(rollover)
+      window.removeEventListener('focus', check)
+      window.removeEventListener('pageshow', check)
       document.removeEventListener('visibilitychange', check)
     }
   }, [time])

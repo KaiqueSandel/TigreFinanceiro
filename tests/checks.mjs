@@ -47,6 +47,7 @@ globalThis.testEnv = {
 }
 const {
   parseLine,
+  settleDue,
   cents,
   deleteMatch,
   shift,
@@ -300,4 +301,129 @@ test('Windows bridge protocol, native acknowledgement, restore point and exporte
     delete globalThis.window
     delete globalThis.location
   }
+})
+
+test('Brazilian chat scheduling separates money from dates and accepts description-free requests', () => {
+  const d = '2026-12-26'
+  const row = parseLine('Agende uma saída de 150 reais para o dia 30', d)
+  assert.deepEqual(
+    [row.income, row.name, row.cents, row.day, row.paid, row.scheduled],
+    [false, 'Saída agendada', 15000, '2026-12-30', false, true],
+  )
+  for (const [command, name, amount, day, income] of [
+    ['Agende uma entrada de 300 pra amanhã', 'Entrada agendada', 30000, '2026-12-27', true],
+    ['Agende uma saída de R$ 1.234,50 de aluguel pro dia 30', 'Aluguel', 123450, '2026-12-30', false],
+    ['vou receber 85,40 de freela dia 5', 'Freela', 8540, '2027-01-05', true],
+    ['Vou pagar 50 de internet em 04/01', 'Internet', 5000, '2027-01-04', false],
+    ['Programar entrada de 10 de bônus para o dia 3 de janeiro', 'Bônus', 1000, '2027-01-03', true],
+    ['agendar despesa de 120 no mercado daqui a 7 dias', 'Mercado', 12000, '2027-01-02', false],
+    ['Agende para o dia 30/12/2026 uma saída de 25', 'Saída agendada', 2500, '2026-12-30', false],
+    ['Agende uma entrada de 40 dia 30 do mês que vem', 'Entrada agendada', 4000, '2027-01-30', true],
+    ['Vai entrar 250 de freela amanhã', 'Freela', 25000, '2026-12-27', true],
+    ['Entrada de 100 depois de amanhã', 'Entrada agendada', 10000, '2026-12-28', true],
+  ]) {
+    const x = parseLine(command, d)
+    assert.deepEqual(
+      [x?.name, x?.cents, x?.day, x?.income, x?.scheduled],
+      [name, amount, day, income, true],
+      command,
+    )
+  }
+  assert.equal(parseLine('Agende saída de 5 para amanhã', '2028-02-28').day, '2028-02-29')
+  assert.equal(parseLine('Agende entrada de 5 para amanhã', '2026-12-31').day, '2027-01-01')
+})
+test('Incomplete, invalid, ambiguous or past schedules do not charge today', () => {
+  for (const raw of [
+    'Agende uma saída de 100',
+    'Agende uma saída dia 30',
+    'Agende entrada de 100 ontem',
+    'Agende uma saída de 100 dia 32',
+    'Agende entrada de 100 para hoje',
+    'Agende uma entrada de 100 para 05/12/2026',
+    'Agende entrada de 1 para 31/02/2027',
+    'Agende saída de 100 e 200 amanhã',
+    'Agende saída de 100 amanhã 30/12',
+    'Agende saída e entrada de 100 para amanhã',
+    'Agende uma entrada de 0 dia 29',
+    'Agende uma saída de 100 todo dia 5',
+    'Agende uma saída de 200 dia 30 dia 31',
+    'Agende uma saída de 1 para 01/02/27',
+    'Agende para amanhã',
+    'agende entrada de 1 para dia 30/13',
+  ])
+    assert.equal(parseLine(raw, '2026-12-26'), null, raw)
+})
+test('Day changes settle only scheduled entries, exactly once, preserving balances, IDs and fixed income', () => {
+  const day = '2026-12-26'
+  const items = [
+    'Agende uma saída de 150 dia 28',
+    'Agende uma entrada de 50 para dia 30',
+    'Agende uma saída de 90 dia 4',
+  ].map((s, i) => ({ ...parseLine(s, day), id: String(i) }))
+  const manual = { ...fixture.items[1], id: 'm', cents: 10000, paid: false, day: '2026-12-28' }
+  const inst = { ...manual, id: 'i', cents: 2500, group: 'plan', bought: day, index: 1, count: 2 }
+  const db = validate({
+    name: 'Teste',
+    incomes: { '2026-12': 100000 },
+    items: [...items, manual, inst],
+  })
+  const t = (d) => {
+    const a = totals(d, '2026-12')
+    return [a.available, a.free, a.income, a.scheduledOut, a.scheduledIn, a.debt]
+  }
+  assert.equal(settleDue(db, day), db)
+  assert.deepEqual(t(db), [87500, 77500, 100000, 15000, 5000, 27500])
+  const dec28 = settleDue(db, '2026-12-28')
+  assert.deepEqual(t(dec28), [72500, 77500, 100000, 0, 5000, 12500])
+  assert.equal(settleDue(dec28, '2026-12-28'), dec28)
+  const dec30 = settleDue(dec28, '2026-12-30')
+  assert.deepEqual(t(dec30), [77500, 77500, 105000, 0, 0, 12500])
+  assert.deepEqual(
+    dec30.items.map((x) => x.paid),
+    [true, true, false, false, false],
+  )
+  const reopen = settleDue(db, '2027-01-07')
+  assert.equal(reopen.items.length, 5)
+  assert.deepEqual(
+    reopen.items.map((x) => x.id),
+    db.items.map((x) => x.id),
+  )
+  assert.deepEqual(
+    reopen.items.map((x) => x.day),
+    db.items.map((x) => x.day),
+  )
+  assert.deepEqual(
+    reopen.items.map((x) => x.paid),
+    [true, true, true, false, false],
+  )
+  assert.deepEqual(reopen, settleDue(dec30, '2027-01-07'))
+  assert.equal(totals(reopen, '2027-01').available, 91000)
+  assert.equal(totals(reopen, '2027-02').income, 100000)
+  assert.deepEqual(reopen.incomes, db.incomes)
+  assert.throws(() => validate({ ...db, items: [{ ...items[0], paid: true }] }))
+  assert.throws(() => validate({ ...db, items: [{ ...inst, scheduled: true }] }))
+})
+test('Rescheduling and cancellation only affect the selected entry and projection', () => {
+  const entry = { ...parseLine('Agende entrada de 90 para dia 27', '2026-12-26'), id: 'op' }
+  const db = { name: 'X', incomes: { '2026-12': 100000 }, items: [entry] }
+  const moved = { ...db, items: [{ ...entry, day: '2027-01-02', cents: 8000 }] }
+  assert.equal(totals(db, '2026-12').free, 109000)
+  assert.equal(totals(moved, '2026-12').free, 100000)
+  assert.equal(totals(moved, '2027-01').free, 108000)
+  assert.equal(settleDue(moved, '2026-12-28').items[0].paid, false)
+  assert.equal(totals(settleDue({ ...moved, items: [] }, '2027-01-05'), '2027-01').available, 100000)
+})
+test('Saved and restored schedules retain their due date and work offline after a missed day', async () => {
+  const entry = { ...parseLine('Agende entrada de 12,34 para amanhã', today), id: 'future' }
+  const db = { ...fixture, items: [entry, ...fixture.items] }
+  const active = await readLocal()
+  await writeLocal(db, active.rev)
+  const loaded = (await readLocal()).data
+  assert.deepEqual(loaded, db)
+  const copy = await restore(await backup(loaded, 'teste-2026-local'), 'teste-2026-local')
+  assert.deepEqual(copy, db)
+  assert.equal(totals(settleDue(copy, '2026-12-22'), '2026-12').extra, 1234)
+  const pdf = await reportPDF(copy, '2026-12', today, true)
+  if (process.env.PDF_SCHEDULE) writeFileSync(process.env.PDF_SCHEDULE, pdf)
+  assert.ok(pdf.length > 1000)
 })

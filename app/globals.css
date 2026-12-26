@@ -2279,3 +2279,123 @@ li + li {
     font-size: 0.9rem;
   }
 }
+
+/* A mesma grade nos dois tamanhos de tela mantém os quatro tipos visíveis. */
+.segments.entryKinds,
+.direction {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.entryKinds button,
+.direction button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  border: 1px solid transparent;
+  font-size: 0.9rem;
+  font-weight: 550;
+  line-height: 1.2;
+}
+.entryKinds button:only-child,
+.entryKinds button:last-child:nth-child(odd) {
+  grid-column: 1/-1;
+}
+.entryKinds button.chosen {
+  border-color: #8550cf;
+}
+.entryKinds button svg,
+.direction button svg {
+  width: 18px;
+  height: 18px;
+}
+.direction {
+  gap: 10px;
+}
+.direction button {
+  color: #c9c8d4;
+  border-color: #40404d;
+  border-radius: 12px;
+}
+.outgoing[aria-pressed='true'] {
+  color: #ff97a6;
+  background: #361e29;
+  border-color: #bb536a;
+}
+.incoming[aria-pressed='true'] {
+  color: #64ebc6;
+  background: #14302b;
+  border-color: #308873;
+}
+.scheduleNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  background: #241c35;
+  color: #e1caff;
+  padding: 14px;
+  border: 1px solid #473565;
+  border-radius: 14px;
+  font-size: 0.93rem;
+}
+.scheduleNote svg {
+  margin-top: 2px;
+  color: #c198ff;
+}
+.scheduleNote small {
+  margin-top: 4px;
+  color: #cbc4db;
+}
+.line .status.scheduled {
+  color: #d4b6ff;
+  background: #33234d;
+}
+.balance .projected {
+  color: #efe4ff;
+  font-size: 0.88rem;
+  margin-top: 4px;
+  text-shadow: 0 1px 5px #170929;
+}
+.balance:has(.projected) {
+  height: auto;
+  min-height: var(--top);
+  gap: 11px;
+}
+.balance:has(.projected) .bigmoney {
+  margin-top: 1px;
+}
+.agendaSum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 20px;
+  font-size: 0.95rem;
+}
+.agendaSum b {
+  white-space: nowrap;
+}
+@media (max-width: 500px) {
+  .segments.entryKinds button {
+    font-size: 0.875rem;
+    min-height: 46px;
+    padding: 3px 5px;
+  }
+  .segments.entryKinds button svg {
+    width: 16px;
+    height: 16px;
+  }
+  .scheduleNote {
+    padding: 11px;
+    gap: 8px;
+  }
+}
+@media (max-width: 370px) {
+  .segments.entryKinds button svg {
+    display: none;
+  }
+  .segments.entryKinds button {
+    padding: 2px;
+  }
+}

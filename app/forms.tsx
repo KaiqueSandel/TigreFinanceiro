@@ -1,11 +1,20 @@
 'use client'
 import { useState } from 'react'
-import { Trash2 } from 'lucide-react'
+import {
+  Trash2,
+  CalendarClock,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Layers,
+  PlusCircle,
+  MinusCircle,
+} from 'lucide-react'
 import {
   cash,
   cents,
   colors,
   dateBR,
+  days,
   kinds,
   month,
   schedule,
@@ -23,6 +32,7 @@ export type EntryParams = {
   edit?: Item
   draft?: Draft
   bill?: boolean
+  future?: boolean
   sim?: { count: number; price: number; date: string }
 }
 export function EntryForm({
@@ -42,7 +52,21 @@ export function EntryForm({
 }) {
   const { edit, draft, bill } = params
   const init = edit || draft
-  const [kind, setKind] = useState(init?.income ? 'Receita' : bill ? 'Parcelamento' : 'Despesa')
+  const scheduledAtStart = init?.scheduled || params.future
+  const [kind, setKind] = useState(
+    scheduledAtStart
+      ? 'Lançamento futuro'
+      : init?.income
+        ? 'Receita'
+        : bill
+          ? 'Parcelamento'
+          : 'Despesa',
+  )
+  const [credit, setCredit] = useState(!!init?.income)
+  const tomorrow = days(now, 1)
+  const [futureDay, setFutureDay] = useState(
+    init?.day && init.day > now ? init.day : start > now ? start : tomorrow,
+  )
   const [type, setType] = useState(init?.type || (bill ? 'Compra parcelada' : 'Despesa comum'))
   const [name, setName] = useState(init?.name || '')
   const [amount, setAmount] = useState(
@@ -63,7 +87,8 @@ export function EntryForm({
   const [paid, setPaid] = useState(init?.paid ?? (!bill && start <= now))
   const [error, setError] = useState('')
   const isGroup = kind === 'Parcelamento'
-  const income = kind === 'Receita'
+  const future = kind === 'Lançamento futuro'
+  const income = kind === 'Receita' || (future && credit)
   const count = Math.min(600, Math.max(1, Math.floor(+installments || 1)))
   const valid = validDate(first)
   const parts = valid
@@ -74,9 +99,18 @@ export function EntryForm({
   const estimate = parts.filter((x) => x.day >= now).length
   const left = remaining === null ? estimate : +remaining
   const money = cents(amount)
-  const recurring = !isGroup && !income && !edit
+  const recurring = !future && !isGroup && !income && !edit
   const group = edit?.group ? data.items.filter((x) => x.group === edit.group) : []
   function changeKind(k: string) {
+    if (k === kind) return
+    if (k === 'Lançamento futuro' && !future) {
+      setCredit(income)
+      if (day > now) setFutureDay(day)
+    }
+    if (future && k !== kind && edit?.scheduled) {
+      setDay(now)
+      setPaid(true)
+    }
     setKind(k)
     setError('')
     if (k === 'Parcelamento') {
@@ -88,7 +122,7 @@ export function EntryForm({
       setFixed(false)
       setRemaining(null)
     }
-    if (k === 'Despesa' && type === 'Compra parcelada') {
+    if ((k === 'Despesa' || k === 'Lançamento futuro') && type === 'Compra parcelada') {
       setType('Despesa comum')
       setCat('Outros')
     }
@@ -104,10 +138,24 @@ export function EntryForm({
     const base = {
       name: name.trim(),
       income,
-      category: income ? 'Receitas' : cat,
-      type: income ? 'Receita extra' : type,
+      category: income ? 'Receitas' : cat === 'Receitas' ? 'Outros' : cat,
+      type: income ? 'Receita extra' : type === 'Receita extra' ? 'Despesa comum' : type,
     }
-    if (isGroup) {
+    if (future) {
+      if (!validDate(futureDay) || futureDay <= now)
+        return setError('Escolha uma data a partir de amanhã.')
+      save([
+        {
+          ...edit,
+          ...base,
+          id: edit?.id || crypto.randomUUID(),
+          day: futureDay,
+          cents: money,
+          paid: false,
+          scheduled: true,
+        },
+      ])
+    } else if (isGroup) {
       if (!valid || !validDate(bought) || first < bought)
         return setError('O primeiro vencimento precisa ser na data da compra ou depois dela.')
       if (
@@ -135,7 +183,9 @@ export function EntryForm({
       )
     } else {
       if (!validDate(day)) return setError('Informe uma data válida.')
-      save([{ ...edit, ...base, id: edit?.id || crypto.randomUUID(), day, cents: money, paid }])
+      const row = { ...edit, ...base, id: edit?.id || crypto.randomUUID(), day, cents: money, paid }
+      delete row.scheduled
+      save([row])
     }
   }
   return (
@@ -159,20 +209,59 @@ export function EntryForm({
             Compra em {dateBR(edit.bought!)}. A edição vale apenas para esta parcela.
           </div>
         ) : (
-          <div className="segments">
-            {['Despesa', 'Receita', ...(!edit ? ['Parcelamento'] : [])].map((k) => (
-              <button
-                key={k}
-                className={kind === k ? 'chosen' : ''}
-                type="button"
-                onClick={() => changeKind(k)}
-              >
-                {k}
-              </button>
-            ))}
+          <div className="segments entryKinds" role="group" aria-label="Tipo de lançamento">
+            {['Despesa', 'Receita', ...(!edit ? ['Parcelamento'] : []), 'Lançamento futuro'].map(
+              (k) => {
+                const Icon =
+                  k === 'Despesa'
+                    ? MinusCircle
+                    : k === 'Receita'
+                      ? PlusCircle
+                      : k === 'Parcelamento'
+                        ? Layers
+                        : CalendarClock
+                return (
+                  <button
+                    key={k}
+                    aria-pressed={kind === k}
+                    className={kind === k ? 'chosen' : ''}
+                    type="button"
+                    onClick={() => changeKind(k)}
+                  >
+                    <Icon aria-hidden="true" />
+                    {k}
+                  </button>
+                )
+              },
+            )}
           </div>
         )}
-        {!income && (
+        {future && (
+          <div className="direction" role="group" aria-label="Movimentação">
+            <button
+              type="button"
+              className="outgoing"
+              aria-pressed={!credit}
+              onClick={() => {
+                setCredit(false)
+                if (cat === 'Receitas') setCat('Outros')
+              }}
+            >
+              <ArrowUpRight aria-hidden="true" />
+              Saída
+            </button>
+            <button
+              type="button"
+              className="incoming"
+              aria-pressed={credit}
+              onClick={() => setCredit(true)}
+            >
+              <ArrowDownLeft aria-hidden="true" />
+              Entrada
+            </button>
+          </div>
+        )}
+        {!income && !future && (
           <label>
             Tipo de conta
             <select
@@ -204,7 +293,13 @@ export function EntryForm({
             required
             maxLength={96}
             value={name}
-            placeholder={income ? 'Ex. Trabalho extra' : 'Ex. Supermercado ou Cartão Nubank'}
+            placeholder={
+              income
+                ? 'Ex. Trabalho extra'
+                : future
+                  ? 'Ex. Internet'
+                  : 'Ex. Supermercado ou Cartão Nubank'
+            }
             onChange={(e) => setName(e.target.value)}
           />
         </label>
@@ -236,12 +331,15 @@ export function EntryForm({
           </label>
           {income ? (
             <label>
-              Data da receita
+              {future ? 'Data agendada' : 'Data da receita'}
               <input
+                min={future ? tomorrow : undefined}
+                max="2199-12-31"
                 type="date"
                 required
-                value={day}
+                value={future ? futureDay : day}
                 onChange={(e) => {
+                  if (future) return setFutureDay(e.target.value)
                   setDay(e.target.value)
                   setPaid(e.target.value <= now)
                 }}
@@ -260,7 +358,41 @@ export function EntryForm({
             </label>
           )}
         </div>
-        {isGroup ? (
+        {future ? (
+          <>
+            {!income && (
+              <label>
+                Data agendada
+                <input
+                  type="date"
+                  required
+                  min={tomorrow}
+                  max="2199-12-31"
+                  value={futureDay}
+                  onChange={(e) => setFutureDay(e.target.value)}
+                />
+              </label>
+            )}
+            <div className="scheduleNote" role="status">
+              <CalendarClock aria-hidden="true" />
+              <div>
+                <b>
+                  {validDate(futureDay) && futureDay > now
+                    ? (income ? 'Entrada' : 'Saída') +
+                      (money ? ' de ' + cash(money) : '') +
+                      ' em ' +
+                      dateBR(futureDay)
+                    : 'Escolha uma data futura'}
+                </b>
+                <small>
+                  O valor já entra na previsão. O saldo disponível muda na data agendada, sem movimentar
+                  sua conta bancária.
+                </small>
+                {income && <small>Inclua só valores extras, sem repetir o salário do perfil.</small>}
+              </div>
+            </div>
+          </>
+        ) : isGroup ? (
           <>
             <div className="fields">
               <label>
@@ -408,7 +540,17 @@ export function EntryForm({
             </button>
           )}
           <button className="primary grow">
-            {edit ? 'Salvar alterações' : isGroup ? 'Salvar parcelas' : 'Salvar lançamento'}
+            {future
+              ? edit
+                ? 'Salvar agendamento'
+                : income
+                  ? 'Agendar entrada'
+                  : 'Agendar saída'
+              : edit
+                ? 'Salvar alterações'
+                : isGroup
+                  ? 'Salvar parcelas'
+                  : 'Salvar lançamento'}
           </button>
         </div>
       </form>
@@ -454,7 +596,10 @@ export function Setup({
         }}
       >
         {first && (
-          <p>Os exemplos serão removidos. Seus lançamentos ficarão salvos somente neste dispositivo.</p>
+          <p>
+            Os exemplos serão removidos. Seu orçamento é local. Se outra pessoa usar este computador,
+            usem perfis separados do navegador ou do Windows.
+          </p>
         )}
         <label>
           Como podemos chamar você?
@@ -528,7 +673,16 @@ export function Remove({
         )
     : []
   return (
-    <Dialog title={selected ? 'Excluir lançamento?' : 'Qual lançamento deseja excluir?'} close={close}>
+    <Dialog
+      title={
+        selected?.scheduled
+          ? 'Cancelar agendamento?'
+          : selected
+            ? 'Excluir lançamento?'
+            : 'Qual lançamento deseja excluir?'
+      }
+      close={close}
+    >
       <div className="stack">
         {selected ? (
           <>
@@ -557,7 +711,7 @@ export function Remove({
             </p>
             <div className="row">
               <button className="soft grow" onClick={close}>
-                Cancelar
+                {selected.scheduled ? 'Manter' : 'Cancelar'}
               </button>
               <button
                 className="primary dangerfill grow"

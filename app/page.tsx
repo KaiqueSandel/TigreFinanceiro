@@ -41,6 +41,8 @@ import {
   dateBR,
   normalize,
   parseLine,
+  settleDue,
+  wantsSchedule,
   colors,
   sum,
   deleteMatch,
@@ -112,7 +114,7 @@ export default function App() {
   const [mobile, drawer] = useState(false)
   const [modal, setModal] = useState<Popup>(null)
   const [entry, setEntry] = useState<EntryParams>({})
-  const [view, setView] = useState<Item | null>(null)
+  const [viewId, setViewId] = useState('')
   const [removing, setRemove] = useState<Item[]>([])
   const [query, filter] = useState(defaultQuery)
   const [flash, say] = useState('')
@@ -193,11 +195,14 @@ export default function App() {
         )}
       </main>
     )
-  const db = data
+  const db = settleDue(data, now)
+  const view = viewId ? db.items.find((x) => x.id === viewId) : undefined
   const t = totals(db, m)
   const cur = totals(db, month(now))
   const pending = db.items.filter((x) => !x.paid && !x.income).sort(asc)
-  const upcoming = pending.filter((x) => x.day >= now)
+  const upcoming = db.items
+    .filter((x) => !x.paid && x.day >= now && (!x.income || x.scheduled))
+    .sort(asc)
   const past = pending.filter((x) => x.day < now)
   const soon = pending.filter((x) => x.day <= days(now, 7))
   const close = () => {
@@ -206,6 +211,7 @@ export default function App() {
   const fmt = (n: number) => (hidden ? 'R$ ••••' : cash(n))
   const save: Save = async (next, note, after) => {
     if (locked.current) return
+    next = settleDue(next, today())
     const starting = demo && (popup === 'setup' || popup === 'copies')
     locked.current = true
     block(true)
@@ -248,7 +254,7 @@ export default function App() {
     pop('entry')
   }
   function show(x: Item) {
-    setView(x)
+    setViewId(x.id)
     pop('view')
   }
   function remove(xs: Item[]) {
@@ -259,18 +265,44 @@ export default function App() {
     navigate(1)
     filter({ key: '', cat: category, status: 'Despesas' })
   }
+  function scheduledNote(x: Item) {
+    return (
+      (x.income ? 'Entrada agendada' : 'Saída agendada') +
+      ' para ' +
+      dateBR(x.day) +
+      ' · ' +
+      fmt(x.cents)
+    )
+  }
   function update(xs: Item[]) {
     const was = entry.edit
     const next = was ? db.items.map((x) => (x.id === was.id ? xs[0] : x)) : [...xs, ...db.items]
     const focus = xs.find((x) => !x.paid && x.day >= now) || xs[0]
     save(
       { ...db, items: next },
-      was
-        ? 'Lançamento atualizado'
-        : xs.length > 1
-          ? xs.length + ' parcelas cadastradas'
-          : 'Lançamento salvo',
+      focus.scheduled
+        ? scheduledNote(focus)
+        : was
+          ? 'Lançamento atualizado'
+          : xs.length > 1
+            ? xs.length + ' parcelas cadastradas'
+            : 'Lançamento salvo',
       () => {
+        if (focus.scheduled && tab !== 1) {
+          if (tab === 3) {
+            selectPeriod('')
+            setLimit(60)
+          }
+          if (tab === 4)
+            msg((prev) => [
+              ...prev,
+              {
+                question: 'Confirmar agendamento',
+                answer: scheduledNote(focus) + ' · ' + focus.name,
+              },
+            ])
+          return
+        }
         if (tab === 1 || tab === 0 || tab === 5) {
           setM(month(focus.day))
           filter(defaultQuery)
@@ -288,6 +320,14 @@ export default function App() {
       msg((prev) => [...prev, { question: s, answer: a }])
       if (tab !== 4) say(a)
     }
+    if (
+      /^(?:ver |mostrar |meus )?(?:agendamentos|agenda futura|lancamentos futuros)[?.!]*$/.test(
+        normalize(s),
+      )
+    ) {
+      navigate(3)
+      return
+    }
     const matches = deleteMatch(s, db.items)
     if (matches) {
       if (!matches.length)
@@ -298,13 +338,24 @@ export default function App() {
     }
     if (/^(saldo|qual (e )?(o |meu )?saldo|quanto (posso gastar|sobrou|gastei))/.test(normalize(s)))
       return answer(
-        label(m) + ' · Despesas de ' + fmt(t.spent) + ' e saldo previsto de ' + fmt(t.free) + '.',
+        label(m) +
+          ' · Disponível ' +
+          fmt(t.available) +
+          ' · Previsto ' +
+          fmt(t.free) +
+          ' · Despesas ' +
+          fmt(t.spent) +
+          '.',
       )
     if (/\b(parcelas?|vezes)\b|\d+\s*x\b/i.test(s)) {
       edit({ bill: true })
       return answer('Informe a data da compra e confira os vencimentos no formulário.')
     }
     const result = parseLine(s, now)
+    if (!result && wantsSchedule(s))
+      return answer(
+        'Nada foi agendado. Use uma entrada ou saída por mensagem, com valor e data futura. Experimente “Agende uma saída de 150 para amanhã”.',
+      )
     if (!result)
       return answer(
         'Informe valor e local, como “Gastei 45,90 no supermercado”. Envie um lançamento por vez.',
@@ -314,6 +365,34 @@ export default function App() {
       return answer('Confira se essa entrada já está na renda mensal.')
     }
     const x = { ...result, id: crypto.randomUUID() }
+    if (x.scheduled) {
+      const same = db.items.some(
+        (i) =>
+          i.scheduled &&
+          i.income === x.income &&
+          i.day === x.day &&
+          i.cents === x.cents &&
+          normalize(i.name) === normalize(x.name),
+      )
+      if (same)
+        return answer(
+          'Já existe um agendamento igual na Agenda futura. Para repetir, use Novo lançamento.',
+        )
+      const note = scheduledNote(x)
+      return save({ ...db, items: [x, ...db.items] }, note, () => {
+        msg((prev) => [
+          ...prev,
+          {
+            question: s,
+            answer:
+              note +
+              ' · ' +
+              x.name +
+              '. O saldo disponível só muda nessa data. Confira na Agenda futura.',
+          },
+        ])
+      })
+    }
     const note = x.name + ' · ' + fmt(x.cents) + ' · ' + x.category
     save({ ...db, items: [x, ...db.items] }, 'Registrado · ' + note, () => {
       setM(month(x.day))
@@ -335,7 +414,7 @@ export default function App() {
         (((x.income ? 1 : -1) * x.cents) / 100).toFixed(2).replace('.', ','),
         escape(x.category),
         escape(x.type),
-        x.paid ? (x.income ? 'Recebido' : 'Pago') : 'Pendente',
+        x.scheduled ? 'Agendado' : x.paid ? (x.income ? 'Recebido' : 'Pago') : 'Pendente',
         x.count ? x.index + '/' + x.count : '',
         x.bought ? dateBR(x.bought) : '',
       ].join(';'),
@@ -399,9 +478,11 @@ export default function App() {
           ? !x.income
           : query.status === 'Receitas'
             ? x.income
-            : query.status === 'Pagos'
-              ? x.paid
-              : !x.paid)),
+            : query.status === 'Agendados'
+              ? !!x.scheduled
+              : query.status === 'Pagos'
+                ? x.paid
+                : !x.paid)),
   )
   const future = db.items.filter((x) => x.day >= now && !x.paid).sort(asc)
   const dated = future.filter((x) => !period || x.day.startsWith(period))
@@ -509,7 +590,7 @@ export default function App() {
             <button
               className="primary add"
               aria-label={tab === 2 ? 'Nova conta' : 'Novo lançamento'}
-              onClick={() => edit(tab === 2 ? { bill: true } : {})}
+              onClick={() => edit(tab === 2 ? { bill: true } : tab === 3 ? { future: true } : {})}
             >
               <Plus />
               <span>{tab === 2 ? 'Nova conta' : 'Novo lançamento'}</span>
@@ -575,11 +656,14 @@ export default function App() {
               <div className="columns charts">
                 <Categories t={t} fmt={fmt} choose={choose} />
                 <section className="card panel upcoming">
-                  {heading('Próximas contas', 'Ver todas', () => navigate(3))}
+                  {heading('Próximos lançamentos', 'Ver todas', () => navigate(3))}
                   {upcoming.length ? (
                     upcoming.slice(0, 4).map((x) => line(x, 'due'))
                   ) : (
-                    <Empty title="Nenhuma conta a vencer" body="As contas futuras aparecerão aqui." />
+                    <Empty
+                      title="Nada previsto"
+                      body="As próximas contas e agendamentos aparecerão aqui."
+                    />
                   )}
                 </section>
               </div>
@@ -626,7 +710,7 @@ export default function App() {
                     onChange={(e) => filter({ ...query, status: e.target.value })}
                   >
                     <option value="">Todos</option>
-                    {['Despesas', 'Receitas', 'Pendentes', 'Pagos'].map((c) => (
+                    {['Despesas', 'Receitas', 'Agendados', 'Pendentes', 'Pagos'].map((c) => (
                       <option key={c}>{c}</option>
                     ))}
                   </select>
@@ -716,7 +800,7 @@ export default function App() {
             <div className="stack gap">
               <section className="card panel stack">
                 <div className="row between wrap">
-                  <h2>Vencimentos a partir de hoje</h2>
+                  <h2>Contas e agendamentos</h2>
                   <select
                     className="fit"
                     value={period}
@@ -734,15 +818,24 @@ export default function App() {
                     ))}
                   </select>
                 </div>
+                <div className="agendaSum">
+                  <span>
+                    A receber <b className="green">{fmt(sum(dated.filter((x) => x.income)))}</b>
+                  </span>
+                  <span>
+                    A pagar <b className="red">{fmt(sum(dated.filter((x) => !x.income)))}</b>
+                  </span>
+                </div>
                 <small>
-                  {dated.length} pendentes · {fmt(sum(dated.filter((x) => !x.income)))} a pagar
+                  O Tigre registra os itens com a marca “Agendado” na data indicada. As outras contas
+                  precisam de confirmação. Toque em um item para editar ou cancelar.
                 </small>
                 {dated.length ? (
                   Array.from(new Set(dated.slice(0, limit).map((x) => month(x.day)))).map((k) => (
                     <div className="period" key={k}>
                       <div className="row between">
                         <b>{label(k)}</b>
-                        <span>{fmt(sum(dated.filter((x) => x.day.startsWith(k) && !x.income)))}</span>
+                        <small>{dated.filter((x) => x.day.startsWith(k)).length} em aberto</small>
                       </div>
                       {dated
                         .slice(0, limit)
@@ -751,7 +844,10 @@ export default function App() {
                     </div>
                   ))
                 ) : (
-                  <Empty title="Nenhum vencimento futuro" />
+                  <Empty
+                    title="Sem lançamentos futuros"
+                    body="Use Novo lançamento para agendar uma entrada ou uma saída."
+                  />
                 )}
                 {dated.length > limit && more()}
               </section>
@@ -766,8 +862,8 @@ export default function App() {
                 <h2>Converse com o Tigre</h2>
               </div>
               <p>
-                Registre uma compra ou uma entrada extra, consulte o saldo ou peça para excluir um
-                lançamento. Use uma mensagem por vez.
+                Registre uma compra, agende uma entrada ou saída, consulte o saldo ou peça para excluir
+                um lançamento. Use uma mensagem por vez.
               </p>
               <div
                 className="conversation"
@@ -776,8 +872,8 @@ export default function App() {
                 }}
               >
                 <div className="bubble">
-                  Experimente “Gastei R$ 45,90 no supermercado” ou “Recebi 200 de freela ontem”. Para
-                  uma data específica, use dia/mês/ano.
+                  Experimente “Gastei R$ 45,90 no supermercado” ou “Agende uma entrada de 200 de freela
+                  para amanhã”. Para outra data, use “dia 30” ou dia/mês/ano.
                 </div>
                 {messages.map((a, i) => (
                   <div key={i}>
@@ -787,7 +883,12 @@ export default function App() {
                 ))}
               </div>
               <div className="row wrap">
-                {['Quanto gastei?', 'Qual meu saldo?', 'Apagar último lançamento'].map((s) => (
+                {[
+                  'Quanto gastei?',
+                  'Qual meu saldo?',
+                  'Ver agendamentos',
+                  'Apagar último lançamento',
+                ].map((s) => (
                   <button className="soft chip" key={s} onClick={() => send(s)}>
                     {s}
                   </button>
@@ -875,7 +976,7 @@ export default function App() {
                     i: Plus,
                     n: desktop ? 'Sobre a versão Windows' : 'Instalar aplicativo',
                     s: desktop
-                      ? 'Tigre Financeiro 2.0 · Windows x64'
+                      ? 'Tigre Financeiro 2.1 · Windows x64'
                       : 'Acesso pelo celular ou computador',
                     fn: () => pop('install'),
                   },
@@ -998,9 +1099,11 @@ export default function App() {
                 <ItemIcon x={view} />
                 <span className="grow">
                   <b>{view.name}</b>
-                  <small>{view.type}</small>
+                  <small>
+                    {view.scheduled ? (view.income ? 'Entrada agendada' : 'Saída agendada') : view.type}
+                  </small>
                 </span>
-                <strong>{cash(view.cents)}</strong>
+                <strong>{fmt(view.cents)}</strong>
               </div>
               <div className="facts">
                 {[
@@ -1008,13 +1111,15 @@ export default function App() {
                   ['Data', dateBR(view.day)],
                   [
                     'Situação',
-                    view.paid
-                      ? view.income
-                        ? 'Recebido'
-                        : 'Pago'
-                      : view.day < now
-                        ? 'Em atraso'
-                        : 'Pendente',
+                    view.scheduled
+                      ? 'Agendado'
+                      : view.paid
+                        ? view.income
+                          ? 'Recebido'
+                          : 'Pago'
+                        : view.day < now
+                          ? 'Em atraso'
+                          : 'Pendente',
                   ],
                   ...(view.group
                     ? [
@@ -1033,25 +1138,35 @@ export default function App() {
                   </div>
                 ))}
               </div>
-              <button
-                className="primary"
-                onClick={() =>
-                  save(
-                    {
-                      ...db,
-                      items: db.items.map((x) => (x.id === view.id ? { ...x, paid: !x.paid } : x)),
-                    },
-                    'Situação atualizada',
-                  )
-                }
-              >
-                <Check />
-                {view.paid
-                  ? 'Voltar para pendente'
-                  : view.income
-                    ? 'Marcar como recebido'
-                    : 'Marcar como pago'}
-              </button>
+              {view.scheduled ? (
+                <div className="scheduleNote">
+                  <CalendarDays />
+                  <span>
+                    A baixa é automática no orçamento. Se o Tigre estiver fechado, o saldo será
+                    atualizado ao reabrir, com a data agendada.
+                  </span>
+                </div>
+              ) : (
+                <button
+                  className="primary"
+                  onClick={() =>
+                    save(
+                      {
+                        ...db,
+                        items: db.items.map((x) => (x.id === view.id ? { ...x, paid: !x.paid } : x)),
+                      },
+                      'Situação atualizada',
+                    )
+                  }
+                >
+                  <Check />
+                  {view.paid
+                    ? 'Voltar para pendente'
+                    : view.income
+                      ? 'Marcar como recebido'
+                      : 'Marcar como pago'}
+                </button>
+              )}
               <div className="row">
                 <button className="soft grow" onClick={() => edit({ edit: view })}>
                   <Pencil />
@@ -1059,7 +1174,7 @@ export default function App() {
                 </button>
                 <button className="soft grow danger" onClick={() => remove([view])}>
                   <Trash2 />
-                  Excluir
+                  {view.scheduled ? 'Cancelar agendamento' : 'Excluir'}
                 </button>
               </div>
             </div>
@@ -1102,7 +1217,10 @@ export default function App() {
                   ['Receitas extras recebidas', t.extra],
                   ['Despesas pagas', t.spent - t.debt],
                   ['Saldo devedor no mês', t.debt],
-                  ['Saldo disponível', t.free],
+                  ['Saldo disponível', t.available],
+                  ['Entradas agendadas', t.scheduledIn],
+                  ['Saídas agendadas', t.scheduledOut],
+                  ['Saldo previsto', t.free],
                 ].map(([s, v]) => (
                   <div key={s} className="row between">
                     <span>{s}</span>
@@ -1111,14 +1229,14 @@ export default function App() {
                 ))}
               </div>
               <p>
-                O saldo disponível é a renda fixa mais as receitas extras recebidas, menos todas as
-                despesas do mês de vencimento, pagas ou pendentes. É uma previsão do orçamento. O saldo
-                bancário pode ser diferente.
+                O disponível considera a renda mensal e os extras recebidos. Descontamos os gastos e
+                reservamos as contas e parcelas manuais do mês. Os agendamentos só alteram o disponível
+                na data escolhida.
               </p>
               <p>
-                O saldo devedor soma os compromissos em aberto do mês selecionado. Veja os demais em
-                Contas e parcelas. A partir de 70% da renda há um aviso. Com 80%, você atinge o limite
-                seguro.
+                O previsto soma ao disponível as entradas agendadas e desconta as saídas agendadas. O
+                saldo devedor inclui todas as despesas em aberto, inclusive as agendadas. O Tigre não
+                movimenta o banco.
               </p>
               <button className="soft" onClick={() => pop('profile')}>
                 Editar renda
@@ -1146,7 +1264,7 @@ export default function App() {
           </Dialog>
         )}
         {popup === 'install' && desktop && (
-          <Dialog title="Tigre Financeiro 2.0" close={close}>
+          <Dialog title="Tigre Financeiro 2.1" close={close}>
             <div className="stack">
               <p>
                 Aplicativo local para Windows de 64 bits. A interface usa o Microsoft Edge WebView2.
@@ -1199,6 +1317,12 @@ export default function App() {
                 Digite um gasto na página inicial ou em Assistente Tigre. Para excluir, digite “apagar
                 último lançamento”. Você também pode abrir um lançamento para editar, excluir ou marcar
                 como pago.
+              </p>
+              <p>
+                Para agendar, escolha Novo lançamento, Lançamento futuro e depois Entrada ou Saída. Pelo
+                chat, digite “Agende uma saída de 150 para amanhã”. Na Agenda futura, toque no item para
+                editar a data ou cancelar. O Tigre usa a data local e atualiza o orçamento ao reabrir se
+                estiver fechado. Nenhum pagamento ou Pix é enviado.
               </p>
               <p>
                 Para pagamentos mensais, escolha Parcelamento e informe a data do primeiro vencimento.

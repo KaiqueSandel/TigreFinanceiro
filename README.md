@@ -1,4 +1,4 @@
-# Tigre Financeiro 2.0
+# Tigre Financeiro 2.1
 
 Aplicativo de orçamento em português brasileiro para Windows x64 e para o navegador do celular ou computador. A interface vem do mesmo projeto React. Cada instalação guarda seu próprio perfil. Não há sincronização automática.
 
@@ -9,6 +9,14 @@ Aplicativo de orçamento em português brasileiro para Windows x64 e para o nave
 - Para trazer finanças antigas, no site use **Restaurar ou migrar → Recuperar → Buscar dados da versão 1**, confira o perfil e confirme. Em **Configurações → Backup e recuperação → Criar cópia**, gere um arquivo .tigre com senha. No Windows use **Restaurar ou migrar → Restaurar**, escolha o arquivo e confira antes de confirmar. Uma restauração substitui o perfil inteiro. Guarde uma cópia do destino se já o utilizou.
 - Para voltar uma alteração, use **Recuperar → Conferir versão anterior**. O aplicativo guarda só uma versão anterior e a substitui a cada gravação. Guarde cópias em outro dispositivo. A senha do arquivo não é recuperável.
 - Ao compartilhar um computador, prefira perfis separados do sistema e do navegador. Na web o perfil financeiro é local à origem e ao perfil do navegador. Sair da conta de acesso ao site não apaga os dados locais. Limpar os dados do site pode apagar o orçamento.
+
+## Lançamentos futuros na versão 2.1
+
+- Em **Novo lançamento**, selecione **Lançamento futuro**, escolha **Entrada** ou **Saída**, preencha a descrição, o valor e a data. Em uma saída, confira também a categoria. A data deve ser posterior à de hoje.
+- Pelo chat, experimente “Agende uma saída de 150 de internet para o dia 30” ou “Agende uma entrada de 300 de freela para amanhã”. Use dia/mês/ano para evitar dúvidas. Um dia já passado, sem mês, avança para o próximo mês nos pedidos de agendamento. Uma data impossível exige correção. Confira o dia exibido pelo Tigre.
+- Na **Agenda futura**, escolha um lançamento agendado para alterar o valor, reagendar ou cancelar. O extrato tem um filtro de agendados. O registro é único e o histórico de mensagens é temporário.
+- A data local do aparelho determina a baixa. Se o Tigre estiver fechado, ao reabrir ele mostra o lançamento na data escolhida. A baixa é calculada sobre o mesmo registro e fica gravada na próxima alteração do orçamento. Contas e parcelas manuais continuam aguardando confirmação. Nenhum valor é enviado ao banco.
+- A versão 2.1 abre perfis e backups da 2.0. Guarde um backup antes de atualizar e evite editar os novos agendamentos na versão antiga, que não reconhece o campo de baixa automática.
 
 ## Mudanças em relação à versão 1
 
@@ -23,7 +31,7 @@ Aplicativo de orçamento em português brasileiro para Windows x64 e para o nave
 
 ## Convenções de cálculo
 
-“Gastei 45.90 no supermercado”, “recebi 320 de freela ontem” e “apagar último lançamento” são comandos distintos. A exclusão exige confirmação. O painel usa renda mensal vigente mais extras recebidos, menos as despesas do mês de vencimento, pagas ou não. O saldo devedor é o total em aberto nesse mês. A atenção começa em 70%, o limite de referência é 80% e o alerta de renda esgotada começa em 100%. Para os tetos individuais, há avisos a partir de 80% de uso e destaque quando o consumo alcança 100%. A comparação engloba todo o mês registrado, mesmo incompleto.
+“Gastei 45.90 no supermercado”, “recebi 320 de freela ontem” e “apagar último lançamento” são comandos distintos. A exclusão exige confirmação. O saldo disponível usa a renda mensal vigente mais extras recebidos, descontando as despesas pagas e as contas e parcelas manuais do mês de vencimento. O saldo previsto inclui também as entradas e saídas agendadas do mês. Os extras agendados não alteram a renda fixa. O saldo devedor é o total em aberto nesse mês. A atenção começa em 70%, o limite de referência é 80% e o alerta de renda esgotada começa em 100%. Para os tetos individuais, há avisos a partir de 80% de uso e destaque quando o consumo alcança 100%. A comparação engloba todo o mês registrado, mesmo incompleto.
 
 A estimativa inicial de parcelas considera os vencimentos anteriores a hoje como pagos. Confira o primeiro vencimento e ajuste as restantes. Após o cadastro, os pagamentos precisam de confirmação. O cálculo preserva centavos, inclusive no fim do mês. Registre a compra ou a fatura uma única vez. Para a meta, o cálculo divide o que falta pelos meses de hoje até o prazo, inclusive, e arredonda para cima em centavos.
 

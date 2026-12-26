@@ -113,6 +113,12 @@ export function Report({
           ))}
         </div>
         <p>
+          {(t.scheduledIn > 0 || t.scheduledOut > 0) && (
+            <span>
+              Disponível no mês <b>{fmt(t.available)}</b>. A previsão inclui {fmt(t.scheduledIn)} em
+              entradas e {fmt(t.scheduledOut)} em saídas agendadas.{' '}
+            </span>
+          )}
           {biggest ? (
             <>
               <b>{biggest.name}</b> concentrou {percent(pct(biggest.amount))} das despesas. O maior
@@ -444,7 +450,10 @@ export function Plan({
                 return setInvalid('Confira os valores e informe um prazo a partir deste mês.')
               setInvalid('')
               save(
-                { ...db, goal: { name: goal.trim(), target: cents(target), saved: cents(saved), end } },
+                {
+                  ...db,
+                  goal: { name: goal.trim(), target: cents(target), saved: cents(saved), end },
+                },
                 'Meta salva',
               )
             }}
