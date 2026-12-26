@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import {
   cash,
@@ -19,7 +19,12 @@ import { Dialog, ItemIcon } from './ui'
 import { importCSV } from '@/lib/csv'
 export type Draft = Omit<Item, 'id'>
 type Basic = { close: () => void; now: string }
-export type EntryParams = { edit?: Item; draft?: Draft; bill?: boolean }
+export type EntryParams = {
+  edit?: Item
+  draft?: Draft
+  bill?: boolean
+  sim?: { count: number; price: number; date: string }
+}
 export function EntryForm({
   close,
   now,
@@ -40,13 +45,19 @@ export function EntryForm({
   const [kind, setKind] = useState(init?.income ? 'Receita' : bill ? 'Parcelamento' : 'Despesa')
   const [type, setType] = useState(init?.type || (bill ? 'Compra parcelada' : 'Despesa comum'))
   const [name, setName] = useState(init?.name || '')
-  const [amount, setAmount] = useState(init ? (init.cents / 100).toFixed(2).replace('.', ',') : '')
+  const [amount, setAmount] = useState(
+    params.sim
+      ? (params.sim.price / 100).toFixed(2).replace('.', ',')
+      : init
+        ? (init.cents / 100).toFixed(2).replace('.', ',')
+        : '',
+  )
   const [cat, setCat] = useState(init?.category || kinds[type] || 'Outros')
   const [day, setDay] = useState(init?.day || start)
   const [bought, setBought] = useState(init?.bought || now)
-  const [first, setFirst] = useState(bill ? shift(now, 1) : start)
-  const [installments, setCount] = useState('2')
-  const [fixed, setFixed] = useState(false)
+  const [first, setFirst] = useState(params.sim?.date || (bill ? shift(now, 1) : start))
+  const [installments, setCount] = useState(String(params.sim?.count || 2))
+  const [fixed, setFixed] = useState(!!params.sim)
   const [each, setEach] = useState(false)
   const [remaining, setRemaining] = useState<string | null>(null)
   const [paid, setPaid] = useState(init?.paid ?? (!bill && start <= now))
@@ -167,7 +178,7 @@ export function EntryForm({
             <select
               value={type}
               onChange={(e) => {
-                let k = e.target.value
+                const k = e.target.value
                 setType(k)
                 setCat(kinds[k] || 'Outros')
                 if (!name || name === type)
@@ -414,14 +425,12 @@ export function Setup({
   first,
   close,
   save,
-  auth,
 }: {
   data: Ledger
   now: string
   first: boolean
   close: () => void
   save: (v: Ledger) => void
-  auth: boolean
 }) {
   const [name, setName] = useState(first ? '' : data.name)
   const [m, setM] = useState(month(now))
@@ -445,10 +454,7 @@ export function Setup({
         }}
       >
         {first && (
-          <p>
-            Comece com o histórico vazio. Os exemplos serão removidos e seus dados ficarão vinculados à
-            sua conta.
-          </p>
+          <p>Os exemplos serão removidos. Seus lançamentos ficarão salvos somente neste dispositivo.</p>
         )}
         <label>
           Como podemos chamar você?
@@ -496,19 +502,7 @@ export function Setup({
             {error}
           </span>
         )}
-        {auth ? (
-          <button className="primary">{first ? 'Começar a usar' : 'Salvar perfil'}</button>
-        ) : (
-          <>
-            <p>
-              Entre na sua conta ChatGPT para salvar seus dados. Se disponível, selecione “Continuar com
-              o Google” na tela de acesso.
-            </p>
-            <a className="primary" href="/signin-with-chatgpt?return_to=%2F" target="_top">
-              Entrar pelo ChatGPT
-            </a>
-          </>
-        )}
+        <button className="primary">{first ? 'Começar a usar' : 'Salvar perfil'}</button>
       </form>
     </Dialog>
   )
@@ -599,84 +593,10 @@ export function Importer({
   const [review, set] = useState<ReturnType<typeof importCSV> | null>(null)
   const [ids, select] = useState<string[]>([])
   const [error, setError] = useState('')
-  type Settings = {
-    ready: boolean
-    account: string
-    reports?: { id: string; start: string; end: string }[]
-    message?: string
-  }
-  const [api, connection] = useState<Settings | null>(null)
-  const [checking, check] = useState(false)
-  const [watched, watch] = useState(false)
-  useEffect(() => {
-    if (demo) return
-    watch(localStorage.getItem('tigre.mp.notify') === 'yes')
-    fetch('/api/mercadopago', { cache: 'no-store' })
-      .then(async (r) => {
-        const v = (await r.json()) as Settings
-        if (!r.ok) throw Error(v.message || 'Acesso indisponível.')
-        connection(v)
-      })
-      .catch((e) => setError(e.message))
-  }, [demo])
-  async function load(id: string) {
-    setError('')
-    check(true)
-    set(null)
-    select([])
-    try {
-      const r = await fetch('/api/mercadopago?id=' + encodeURIComponent(id), { cache: 'no-store' })
-      const result = (await r.json()) as ReturnType<typeof importCSV> & { message?: string }
-      if (!r.ok || !result.items) throw Error(result.message || 'Não foi possível baixar o relatório.')
-      const previous = new Set(data.items.map((x) => x.source))
-      const items = result.items.filter((x) => !previous.has(x.source))
-      if (items.length > 1500) throw Error('Use um relatório menor, com até 1.500 lançamentos.')
-      set({ ...result, items, dupes: result.dupes + result.items.length - items.length })
-      select(items.filter((x) => !x.income).map((x) => x.id))
-      if (id === api?.reports?.[0].id) localStorage.setItem('tigre.mp.reviewed', id)
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      check(false)
-    }
-  }
   const ready = review?.items.filter((x) => ids.includes(x.id)) || []
   return (
     <Dialog title="Importar do Mercado Pago" close={close} wide>
       <div className="stack">
-        {api?.ready && (
-          <div className="box stack">
-            <b>Relatórios da conta conectada</b>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={watched}
-                onChange={(e) => {
-                  watch(e.target.checked)
-                  localStorage.setItem('tigre.mp.notify', e.target.checked ? 'yes' : 'no')
-                }}
-              />
-              Avisar sobre relatórios novos ao abrir o Tigre neste aparelho
-            </label>
-            {api.reports?.length ? (
-              <div className="scrollList">
-                {api.reports.map((r) => (
-                  <button
-                    key={r.id}
-                    className="soft report"
-                    disabled={checking}
-                    onClick={() => load(r.id)}
-                  >
-                    Revisar de {dateBR(r.start)} a {dateBR(r.end)}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <small>Nenhum relatório CSV disponível. Gere o primeiro no Mercado Pago.</small>
-            )}
-            {checking && <small>Consultando o Mercado Pago…</small>}
-          </div>
-        )}
         {demo && (
           <div className="note">
             Na demonstração, use somente arquivos de teste. Para importar e salvar seus dados, inicie
@@ -749,62 +669,9 @@ export function Importer({
             </button>
           </>
         )}
-        <details>
-          <summary>Como conectar uma conta de desenvolvedor</summary>
-          <ol>
-            <li>
-              Entre no{' '}
-              <a
-                href="https://www.mercadopago.com.br/developers/panel/app"
-                target="_blank"
-                rel="noreferrer"
-              >
-                painel de desenvolvedores
-              </a>
-              , crie uma aplicação e confirme a disponibilidade dos relatórios para sua conta.
-            </li>
-            <li>
-              Para uso pessoal, configure e agende o{' '}
-              <a
-                href="https://www.mercadopago.com.br/developers/pt/docs/reports/account-money/api"
-                target="_blank"
-                rel="noreferrer"
-              >
-                relatório de Dinheiro em conta
-              </a>{' '}
-              em CSV, com cabeçalhos em inglês e as colunas indicadas acima. Confira as movimentações
-              incluídas.
-            </li>
-            <li>
-              No ambiente privado do servidor, configure o segredo MP_ACCESS_TOKEN com o Access Token de
-              produção da sua própria aplicação. Defina MP_TIGRE_USER_ID com o código do seu perfil
-              abaixo. Aplique as alterações e reabra o painel. Não envie tokens em mensagens, nem os
-              inclua no código do aplicativo.
-            </li>
-            <li>
-              Em Configurações, abra Mercado Pago para consultar os relatórios disponíveis e ativar o
-              aviso de novos arquivos. Revise as linhas antes de importar. Não é uma sincronização
-              bancária em tempo real.
-            </li>
-          </ol>
-          <div className="note">
-            {api?.account
-              ? 'Código do perfil neste app · ' + api.account
-              : 'O código de integração aparece no perfil pessoal autenticado.'}
-          </div>
-          <p>
-            A integração direta atende uma conta própria. Para contas de terceiros é necessário
-            desenvolver o fluxo de{' '}
-            <a
-              href="https://www.mercadopago.com.br/developers/pt/docs/security/oauth/creation"
-              target="_blank"
-              rel="noreferrer"
-            >
-              OAuth com consentimento
-            </a>{' '}
-            e gestão de acesso por usuário.
-          </p>
-        </details>
+        <small>
+          O arquivo é processado localmente. Confira os sinais de entrada e saída antes de importar.
+        </small>
       </div>
     </Dialog>
   )

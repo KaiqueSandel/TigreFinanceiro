@@ -14,7 +14,10 @@ import {
   Info,
   Landmark,
   LayoutDashboard,
-  LogOut,
+  FileBarChart,
+  Target,
+  HardDrive,
+  ShieldCheck,
   Menu,
   Pencil,
   Plus,
@@ -62,6 +65,9 @@ import {
 } from './ui'
 import { EntryForm, Importer, Remove, Setup, type EntryParams } from './forms'
 import { Learn, Reminder, useDaily, download } from './tools'
+import { desktop, readLocal, writeLocal } from '@/lib/local'
+import { analyze } from '@/lib/analysis'
+import { Report, Plan, Copies } from './extras'
 const nav = [
   { name: 'Visão geral', icon: LayoutDashboard },
   { name: 'Lançamentos', icon: ReceiptText },
@@ -70,8 +76,10 @@ const nav = [
   { name: 'Assistente Tigre', icon: Sparkles },
   { name: 'Investimentos', icon: TrendingUp },
   { name: 'Configurações', icon: Settings },
+  { name: 'Relatório mensal', icon: FileBarChart },
+  { name: 'Planejamento', icon: Target },
 ]
-type Tab = 0 | 1 | 2 | 3 | 4 | 5 | 6
+type Tab = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8
 type Popup =
   | 'setup'
   | 'profile'
@@ -85,6 +93,7 @@ type Popup =
   | 'import'
   | 'daily'
   | 'install'
+  | 'copies'
   | null
 const defaultQuery = { key: '', cat: '', status: '' }
 type Save = (v: Ledger, note: string, after?: () => void) => void
@@ -93,32 +102,15 @@ export default function App() {
   const previousDay = useRef('')
   const [data, set] = useState<Ledger | null>(null)
   const [demo, setDemo] = useState(true)
-  const [auth, setAuth] = useState(false)
   const [rev, setRev] = useState(0)
   const [error, setError] = useState('')
   const [saveError, saveProblem] = useState('')
   const [busy, block] = useState(false)
   const [tab, go] = useState<Tab>(0)
   const [m, setM] = useState('')
-  const [reportNotice, reportOffer] = useState(false)
-  useEffect(() => {
-    if (!demo && auth && localStorage.getItem('tigre.mp.notify') === 'yes') {
-      fetch('/api/mercadopago', { cache: 'no-store' })
-        .then(async (r) => {
-          if (!r.ok) return
-          const answer = (await r.json()) as { reports?: { id: string }[] }
-          if (
-            answer.reports?.length &&
-            answer.reports[0].id !== localStorage.getItem('tigre.mp.reviewed')
-          )
-            reportOffer(true)
-        })
-        .catch(() => {})
-    }
-  }, [demo, auth])
   const [hidden, hide] = useState(false)
   const [mobile, drawer] = useState(false)
-  const [popup, pop] = useState<Popup>(null)
+  const [modal, setModal] = useState<Popup>(null)
   const [entry, setEntry] = useState<EntryParams>({})
   const [view, setView] = useState<Item | null>(null)
   const [removing, setRemove] = useState<Item[]>([])
@@ -133,29 +125,25 @@ export default function App() {
   const locked = useRef(false)
   useEffect(() => {
     const d = today()
-    updateNow(d)
-    setM(month(d))
-    try {
-      remind(localStorage.getItem('tigre.reminder') || '')
-      hide(localStorage.getItem('tigre.hidden') === '1')
-    } catch {}
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
+    if (!desktop && 'serviceWorker' in navigator)
+      navigator.serviceWorker.register('/sw.js').catch(() => {})
     let ok = true
-    fetch('/api/ledger', { cache: 'no-store' })
-      .then((r) => {
-        if (!r.ok) throw Error()
-        return r.json() as Promise<{ signedIn: boolean; rev?: number; data?: Ledger }>
-      })
+    readLocal()
       .then((x) => {
         if (!ok) return
-        setAuth(x.signedIn)
-        setRev(x.rev || 0)
-        setDemo(!x.data)
-        set(x.data || sample(d))
-        if (new URLSearchParams(location.search).get('registrar')) pop('entry')
+        updateNow(d)
+        setM(month(d))
+        try {
+          remind(localStorage.getItem('tigre.reminder') || '')
+          hide(localStorage.getItem('tigre.hidden') === '1')
+        } catch {}
+        setRev(x?.rev || 0)
+        setDemo(!x)
+        set(x?.data || sample(d))
+        if (new URLSearchParams(location.search).get('registrar')) setModal(x ? 'entry' : 'setup')
       })
-      .catch(() => {
-        if (ok) setError('Não foi possível carregar seus dados. Verifique a conexão e tente novamente.')
+      .catch((e) => {
+        if (ok) setError('Falha ao ler o orçamento local. ' + e.message)
       })
     return () => {
       ok = false
@@ -174,19 +162,17 @@ export default function App() {
       read(false)
     },
   )
-  useEffect(() => {
+  const popup = modal ?? (daily && data && !busy ? 'daily' : null)
+  function pop(next: Popup) {
+    if (popup === 'daily') setDaily(false)
     saveProblem('')
-  }, [popup])
+    setModal(next)
+  }
   useEffect(() => {
     if (!flash) return
     const id = setTimeout(() => say(''), 4400)
     return () => clearTimeout(id)
   }, [flash])
-  useEffect(() => {
-    if (!daily || popup || !data || busy) return
-    pop('daily')
-    setDaily(false)
-  }, [daily, popup, data, busy])
   useEffect(() => {
     if (!mobile) return
     function exit(e: KeyboardEvent) {
@@ -220,30 +206,13 @@ export default function App() {
   const fmt = (n: number) => (hidden ? 'R$ ••••' : cash(n))
   const save: Save = async (next, note, after) => {
     if (locked.current) return
-    const starting = demo && popup === 'setup'
+    const starting = demo && (popup === 'setup' || popup === 'copies')
     locked.current = true
     block(true)
     saveProblem('')
     try {
       if (!demo || starting) {
-        const r = await fetch('/api/ledger', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Tigre': '1' },
-          body: JSON.stringify({ rev, data: next }),
-        })
-        if (!r.ok)
-          throw Error(
-            r.status === 409
-              ? 'Dados alterados em outro dispositivo. Recarregue a página antes de tentar novamente.'
-              : r.status === 413
-                ? 'Limite de dados atingido. Exporte uma cópia do histórico.'
-                : r.status === 401
-                  ? 'Sessão expirada. Entre novamente.'
-                  : 'Não foi possível salvar. Confira os valores e sua conexão.',
-          )
-        const result = (await r.json()) as { rev: number }
-        if (!result.rev) throw Error('Recarregue a página para confirmar o salvamento.')
-        setRev(result.rev)
+        setRev(await writeLocal(next, rev))
         if (starting) {
           setDemo(false)
           msg([])
@@ -257,7 +226,7 @@ export default function App() {
       after?.()
       say(note + (demo && !starting ? ' · Demonstração' : ''))
     } catch (e) {
-      const why = (e as Error).message || 'Falha de conexão. Tente novamente.'
+      const why = (e as Error).message || 'Não foi possível salvar neste aparelho.'
       saveProblem(why)
       if (!popup) say(why)
     } finally {
@@ -357,7 +326,7 @@ export default function App() {
       localStorage.setItem('tigre.hidden', hidden ? '0' : '1')
     } catch {}
   }
-  function exportData() {
+  async function exportData() {
     const escape = (s: string) => '"' + (/^[=+@-]/.test(s) ? "'" : '') + s.replaceAll('"', '""') + '"'
     const rows = db.items.map((x) =>
       [
@@ -371,11 +340,11 @@ export default function App() {
         x.bought ? dateBR(x.bought) : '',
       ].join(';'),
     )
-    download(
+    await download(
       '\uFEFFData;Descrição;Valor;Categoria;Tipo;Situação;Parcela;Compra\r\n' + rows.join('\r\n'),
       'Tigre-lancamentos.csv',
       'text/csv;charset=utf-8',
-    )
+    ).catch((e) => say(e.message))
   }
   function line(x: Item, mode: 'due' | 'normal' | 'recent' = 'normal') {
     return <Line key={x.id} x={x} show={show} fmt={fmt} now={now} mode={mode} />
@@ -410,7 +379,7 @@ export default function App() {
       {name}
     </button>
   ))
-  const hasMonth = [0, 1, 5].includes(tab)
+  const hasMonth = [0, 1, 5, 7, 8].includes(tab)
   const picker = (
     <MonthPicker
       m={m}
@@ -503,7 +472,10 @@ export default function App() {
           <nav>
             {links.slice(0, 4)}
             <hr />
-            {links.slice(4, 6)}
+            {links[7]}
+            {links[8]}
+            {links[4]}
+            {links[5]}
           </nav>
           <nav className="foot">{sideActions}</nav>
           <button className="user" onClick={jumpProfile}>
@@ -522,6 +494,17 @@ export default function App() {
             </button>
             <h1>{nav[tab].name}</h1>
             <div className="desktop monthPlace">{hasMonth && picker}</div>
+            {tab === 0 && (
+              <button
+                aria-label="Gerar relatório"
+                title="Gerar relatório"
+                className="soft desktop reportButton"
+                onClick={() => navigate(7)}
+              >
+                <FileBarChart />
+                Gerar relatório
+              </button>
+            )}
             {notices}
             <button
               className="primary add"
@@ -534,12 +517,29 @@ export default function App() {
           </header>
           <div className="mobile mobileSub">
             {hasMonth && picker}
-            {demo && (
-              <button className="textbtn" onClick={jumpProfile}>
-                <span className="demoMob">Exemplo</span> Usar meus dados
+            {tab === 0 && (
+              <button className="textbtn" onClick={() => navigate(7)}>
+                <FileBarChart />
+                Relatório
               </button>
             )}
           </div>
+          {demo && (
+            <div className="demoBanner row between wrap">
+              <span>
+                <b>Modo de demonstração</b>
+                <small>Alterações nos exemplos são temporárias.</small>
+              </span>
+              <div className="row wrap">
+                <button className="textbtn" onClick={() => pop('copies')}>
+                  Restaurar ou migrar
+                </button>
+                <button className="soft" onClick={jumpProfile}>
+                  Criar perfil local
+                </button>
+              </div>
+            </div>
+          )}
           {tab === 0 && (
             <div className="overview">
               <div className="columns top">
@@ -556,18 +556,21 @@ export default function App() {
                   </span>
                 </button>
               )}
-              {reportNotice && (
-                <button
-                  className="soft"
-                  onClick={() => {
-                    pop('import')
-                    reportOffer(false)
-                  }}
-                >
-                  <Landmark />
-                  Novo relatório do Mercado Pago disponível para revisar
-                </button>
-              )}
+              {analyze(db, m, now)
+                .limits.filter((l) => l.ratio >= 80)
+                .map((l) => (
+                  <button
+                    key={l.name}
+                    className={'alert row ' + (l.ratio >= 100 ? 'red' : 'amber')}
+                    onClick={() => navigate(8)}
+                  >
+                    <Target />
+                    <span>
+                      {l.name} · {Math.floor(l.ratio)}% do limite de {fmt(l.cap)}. Revisar planejamento
+                    </span>
+                  </button>
+                ))}
+
               <Quick submit={send} />
               <div className="columns charts">
                 <Categories t={t} fmt={fmt} choose={choose} />
@@ -797,10 +800,37 @@ export default function App() {
             </section>
           )}
           {tab === 5 && <Learn t={t} m={m} fmt={fmt} />}
+          {tab === 7 && (
+            <Report
+              db={db}
+              m={m}
+              now={now}
+              fmt={fmt}
+              demo={demo}
+              show={show}
+              plan={() => navigate(8)}
+              hidden={hidden}
+              unhide={toggle}
+            />
+          )}
+          {tab === 8 && <Plan key={m} db={db} m={m} now={now} fmt={fmt} save={save} edit={edit} />}
           {tab === 6 && (
             <div className="stack gap">
               <section className="card panel stack">
                 <h2>Meu perfil</h2>
+                <div className="row wrap localInfo">
+                  <HardDrive />
+                  <span className="grow">
+                    <b>
+                      {desktop ? 'Armazenamento local no Windows' : 'Armazenamento neste navegador'}
+                    </b>
+                    <small>Sem sincronização na nuvem. Use um backup para trocar de aparelho.</small>
+                  </span>
+                  <button className="soft" onClick={() => pop('copies')}>
+                    <ShieldCheck />
+                    Backup e recuperação
+                  </button>
+                </div>
                 <div className="row box wrap">
                   <CircleUserRound className="purple" />
                   <span className="grow">
@@ -832,7 +862,7 @@ export default function App() {
                   {
                     i: Landmark,
                     n: 'Mercado Pago',
-                    s: 'Importar CSV e consultar guia de integração',
+                    s: 'Importar CSV no dispositivo',
                     fn: () => pop('import'),
                   },
                   {
@@ -843,8 +873,10 @@ export default function App() {
                   },
                   {
                     i: Plus,
-                    n: 'Instalar aplicativo',
-                    s: 'Acesso pelo celular ou computador',
+                    n: desktop ? 'Sobre a versão Windows' : 'Instalar aplicativo',
+                    s: desktop
+                      ? 'Tigre Financeiro 2.0 · Windows x64'
+                      : 'Acesso pelo celular ou computador',
                     fn: () => pop('install'),
                   },
                   {
@@ -870,12 +902,6 @@ export default function App() {
                   </button>
                 ))}
               </section>
-              {auth && (
-                <a className="textbtn" href="/signout-with-chatgpt?return_to=%2F" target="_top">
-                  <LogOut />
-                  Sair da conta
-                </a>
-              )}
             </div>
           )}
         </main>
@@ -890,6 +916,21 @@ export default function App() {
             )
           })}
         </div>
+        {popup === 'copies' && (
+          <Copies
+            data={db}
+            demo={demo}
+            now={now}
+            close={close}
+            commit={(data) =>
+              save(data, 'Dados restaurados neste dispositivo', () => {
+                navigate(0)
+                setM(month(now))
+                msg([])
+              })
+            }
+          />
+        )}
         {popup === 'entry' && (
           <EntryForm
             params={entry}
@@ -947,7 +988,6 @@ export default function App() {
             data={db}
             close={close}
             now={now}
-            auth={auth || popup === 'profile'}
             save={(v) => save(v, popup === 'setup' ? 'Orçamento criado' : 'Perfil atualizado')}
           />
         )}
@@ -1105,7 +1145,24 @@ export default function App() {
             </div>
           </Dialog>
         )}
-        {popup === 'install' && (
+        {popup === 'install' && desktop && (
+          <Dialog title="Tigre Financeiro 2.0" close={close}>
+            <div className="stack">
+              <p>
+                Aplicativo local para Windows de 64 bits. A interface usa o Microsoft Edge WebView2.
+                Abra o programa pelo próprio executável.
+              </p>
+              <p>
+                As finanças ficam na pasta local do usuário, protegidas pelo Windows. Antes de trocar de
+                conta, formatar ou trocar de computador, salve uma cópia com senha.
+              </p>
+              <button className="primary" onClick={() => pop('copies')}>
+                Backup e recuperação
+              </button>
+            </div>
+          </Dialog>
+        )}
+        {popup === 'install' && !desktop && (
           <Dialog title="Instalar o Tigre" close={close}>
             <div className="stack">
               <p>
@@ -1120,7 +1177,8 @@ export default function App() {
                 ou Edge, se disponível.
               </p>
               <small>
-                É preciso estar online e entrar com a mesma conta para acessar os dados salvos.
+                Os dados ficam neste navegador. Use o backup para transferi-los para o aplicativo do
+                Windows.
               </small>
             </div>
           </Dialog>
@@ -1130,12 +1188,12 @@ export default function App() {
             <div className="stack">
               <p>
                 {demo
-                  ? 'Você está vendo uma demonstração. Os exemplos e as alterações de teste desaparecem ao iniciar seu perfil. Informe sua renda real em “Usar meus dados”.'
-                  : 'Os lançamentos ficam vinculados à sua conta. Entre com a mesma conta no celular e no computador e atualize a página para ver as alterações.'}
+                  ? 'Você está vendo uma demonstração. Os exemplos e as alterações de teste desaparecem ao iniciar seu perfil. Informe sua renda real em “Criar perfil local”.'
+                  : 'Seus lançamentos ficam salvos neste dispositivo. Transfira uma cópia com senha para acessar os dados em outro aparelho.'}
               </p>
               <p>
-                O acesso privado é pelo ChatGPT. Na tela de login, use “Continuar com o Google” quando
-                essa opção estiver disponível para a sua conta.
+                Em Relatório mensal você pode revisar os gastos e salvar o extrato em PDF. Em
+                Planejamento, ajuste limites, crie uma meta e simule parcelas.
               </p>
               <p>
                 Digite um gasto na página inicial ou em Assistente Tigre. Para excluir, digite “apagar
@@ -1148,7 +1206,7 @@ export default function App() {
                 duas vezes.
               </p>
               <button className="soft" onClick={() => pop('install')}>
-                Instalar no celular ou computador
+                {desktop ? 'Sobre o aplicativo' : 'Instalar no celular ou computador'}
               </button>
               <button className="primary" onClick={jumpProfile}>
                 {profileAction}

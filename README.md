@@ -1,30 +1,51 @@
-# Tigre Financeiro
+# Tigre Financeiro 2.0
 
-Aplicativo web em português brasileiro para uso privado no celular e no computador. A aplicação requer conexão com a internet. A autenticação é gerenciada pela hospedagem via ChatGPT. A disponibilidade do Google depende da conta do visitante.
+Aplicativo de orçamento em português brasileiro para Windows x64 e para o navegador do celular ou computador. A interface vem do mesmo projeto React. Cada instalação guarda seu próprio perfil. Não há sincronização automática.
 
-## Uso inicial
+## Começar
 
-Abra o painel e escolha **Usar meus dados** para cadastrar o nome e a renda mensal. Os lançamentos de demonstração são temporários e descartados ao iniciar um orçamento real. Reabra ou atualize o aplicativo ao trocar de aparelho. O servidor rejeita gravações feitas sobre versões antigas do orçamento.
+- Windows 10 ou 11 x64 com [Microsoft Edge WebView2 Runtime Evergreen](https://developer.microsoft.com/microsoft-edge/webview2/). Coloque TigreFinanceiro.exe na Área de Trabalho e abra com o usuário habitual. A edição de teste não tem assinatura digital. Não é necessário instalar Node para usá-la.
+- A versão hospedada continua privada e exige conexão para abrir. No site ou no executável escolha **Criar perfil local**, informe nome e renda mensal positiva. O modo de demonstração não grava as alterações no orçamento.
+- Para trazer finanças antigas, no site use **Restaurar ou migrar → Recuperar → Buscar dados da versão 1**, confira o perfil e confirme. Em **Configurações → Backup e recuperação → Criar cópia**, gere um arquivo .tigre com senha. No Windows use **Restaurar ou migrar → Restaurar**, escolha o arquivo e confira antes de confirmar. Uma restauração substitui o perfil inteiro. Guarde uma cópia do destino se já o utilizou.
+- Para voltar uma alteração, use **Recuperar → Conferir versão anterior**. O aplicativo guarda só uma versão anterior e a substitui a cada gravação. Guarde cópias em outro dispositivo. A senha do arquivo não é recuperável.
+- Ao compartilhar um computador, prefira perfis separados do sistema e do navegador. Na web o perfil financeiro é local à origem e ao perfil do navegador. Sair da conta de acesso ao site não apaga os dados locais. Limpar os dados do site pode apagar o orçamento.
 
-- Digite “gastei 45.90 no supermercado” ou “recebi R$ 320 de freela ontem”. Use uma operação por mensagem. A data padrão é a data local do aparelho.
-- Use “apagar último lançamento” ou “excluir supermercado 45,90”. A confirmação identifica a operação que será removida.
-- O saldo previsto subtrai da renda fixa e das entradas extras recebidas todas as despesas do mês do vencimento. O saldo devedor do painel inclui apenas o que continua em aberto nesse mês. A faixa de atenção começa em 70%, o limite seguro é 80% e o alerta de renda esgotada é acionado a partir de 100%.
-- O parcelamento aceita o valor total ou o valor por parcela, já com eventuais encargos. O primeiro vencimento sugerido é um mês após a compra. Confira a data na fatura. A estimativa inicial considera as datas anteriores a hoje como quitadas. Ajuste o campo de parcelas restantes antes de salvar. Se houver pagamentos fora de ordem, atualize a situação individual de cada parcela. Depois do cadastro, o tempo não confirma pagamentos.
-- O lembrete do navegador depende de permissão e do app aberto. O arquivo de calendário contém um evento diário com alarme para uso fora do aplicativo. Remova o evento pela própria agenda caso desative o lembrete.
-- O assistente de lançamentos usa regras locais. O fluxo de investimentos prepara uma pergunta educacional para o ChatGPT. A inclusão de valores é opcional e usa cópia manual.
+## Mudanças em relação à versão 1
 
-## Desenvolvimento
+- Novos lançamentos, renda, contas, parcelas, termos, limites e meta ficam no dispositivo. A rota da versão antiga só permite leitura explícita com identidade da hospedagem, sem gravações. A migração não remove o histórico antigo no servidor.
+- Windows abre em janela própria e carrega HTML, scripts, fontes e imagens incorporadas. Não há servidor local, login obrigatório ou acesso bancário em segundo plano. As exportações usam a caixa Salvar como. Relatórios, backup e simulação funcionam sem internet com o runtime instalado.
+- O site usa IndexedDB. O executável usa arquivos protegidos pelo Windows. Ambos validam o conteúdo e a revisão antes de salvar. Uma cópia protegida com senha permite migrar entre os dois.
+- **Gerar relatório** abre o mês escolhido. Há comparativo com o mês anterior, evolução de seis meses na tela, participação das categorias, cinco maiores totais por descrição, pendências, limites, resumo do próximo mês no PDF quando houver contas e extrato com indicação dos itens a revisar. O PDF e o CSV não têm senha.
+- Novas opções de lançamento incluem jogos e itens virtuais e tarifas e juros. O assistente reconhece termos como “skin no jogo”. As regras do relatório verificam descrição, tipo e categoria de jogos. Jogos, encargos, apostas, delivery, assinaturas e até 30 termos pessoais são avaliados em ordem. Cada despesa entra uma vez no total sinalizado. Revise os itens manualmente.
+- **Planejamento** permite cadastrar tetos por categoria e mês, trazer os limites ausentes do mês anterior, acompanhar uma meta com prazo, simular de 2 a 600 parcelas pelo total com juros e abrir a compra preenchida. O simulador não grava a compra. A meta não transfere dinheiro.
+- O Mercado Pago passa a usar apenas a importação local do CSV. A rota de consulta direta e a verificação on-line foram removidas. Não informe tokens. Em Configurações, abra Mercado Pago e confira as linhas antes de importar. Use Data, Descrição e Valor com sinal ou SOURCE_ID, TRANSACTION_DATE, TRANSACTION_TYPE, SETTLEMENT_NET_AMOUNT e TRANSACTION_CURRENCY. Revise duplicatas, transferências internas e salários já incluídos na renda. O CSV de lançamentos é uma tabela para consulta. Use .tigre para preservar pagamentos e parcelas na restauração.
+- O assistente de mensagens é local. O histórico da conversa é temporário. O fluxo educacional permite copiar uma pergunta para o ChatGPT por decisão do usuário, com valores opcionais. Lembretes funcionam com o app aberto e o arquivo .ics permite configurar um alarme na agenda.
 
-Use Node.js 24 e as dependências fixadas no projeto. Aplique as migrações de drizzle no banco de desenvolvimento. A aplicação usa a vinculação DB de Cloudflare D1 e as rotas de autenticação do ambiente Sites. Sem identidade autenticada, o servidor permite explorar apenas a demonstração. Para os testes automatizados, execute `node tests/checks.mjs`. Para verificação de tipos, execute `node_modules/.bin/tsc --noEmit`. Para criar o pacote de produção, execute `npm run build`. A compilação usa o projeto Vinext e gera o Worker e os arquivos públicos em dist.
+## Convenções de cálculo
 
-Os valores monetários são inteiros em centavos. Cada usuário possui um registro de orçamento com revisão para evitar gravações concorrentes. A primeira versão limita cada perfil a 8.000 itens e 1.750.000 bytes por gravação. A exportação CSV inclui os lançamentos de todos os meses. Ela não restaura configurações, agrupamento ou situação de pagamento.
+“Gastei 45.90 no supermercado”, “recebi 320 de freela ontem” e “apagar último lançamento” são comandos distintos. A exclusão exige confirmação. O painel usa renda mensal vigente mais extras recebidos, menos as despesas do mês de vencimento, pagas ou não. O saldo devedor é o total em aberto nesse mês. A atenção começa em 70%, o limite de referência é 80% e o alerta de renda esgotada começa em 100%. Para os tetos individuais, há avisos a partir de 80% de uso e destaque quando o consumo alcança 100%. A comparação engloba todo o mês registrado, mesmo incompleto.
 
-## Relatórios do Mercado Pago
+A estimativa inicial de parcelas considera os vencimentos anteriores a hoje como pagos. Confira o primeiro vencimento e ajuste as restantes. Após o cadastro, os pagamentos precisam de confirmação. O cálculo preserva centavos, inclusive no fim do mês. Registre a compra ou a fatura uma única vez. Para a meta, o cálculo divide o que falta pelos meses de hoje até o prazo, inclusive, e arredonda para cima em centavos.
 
-1. Acesse [Suas integrações](https://www.mercadopago.com.br/developers/panel/app), crie uma aplicação para a conta própria e confirme a disponibilidade de relatórios na conta. Consulte [Dinheiro em conta](https://www.mercadopago.com.br/developers/pt/docs/reports/account-money/introduction).
-2. Gere ou agende o relatório CSV com as colunas SOURCE_ID, TRANSACTION_DATE, TRANSACTION_TYPE, SETTLEMENT_NET_AMOUNT e TRANSACTION_CURRENCY. Use cabeçalhos em inglês. Confira se a conta e o período contêm os tipos de movimentação desejados.
-3. Para a integração opcional de conta própria, o administrador deve configurar o Access Token de produção como segredo MP_ACCESS_TOKEN e vincular MP_TIGRE_USER_ID ao código mostrado no perfil pessoal em Configurações, Mercado Pago, Como conectar uma conta de desenvolvedor. Use a configuração protegida de variáveis do servidor e aplique uma nova versão se necessário. Não envie tokens no chat e não os inclua no repositório ou no navegador. Sem esses vínculos, use a importação manual.
-4. Abra a tela do Mercado Pago no app, selecione um relatório e confira os valores. Ative, se desejar, o aviso de relatório novo ao abrir o app. As consultas usam a [API oficial de relatórios](https://www.mercadopago.com.br/developers/pt/docs/reports/account-money/api). A aplicação lista e baixa relatórios já gerados e não inicia movimentações financeiras. Nenhum arquivo é importado sem revisão. Exclua transferências internas e salários já cobertos pela renda fixa. A comparação de possíveis duplicatas usa identificador ou descrição, data e valor. Compare também com lançamentos manuais.
-5. Para desconectar, remova as duas variáveis e revogue a credencial no provedor quando necessário. Para disponibilizar conexões bancárias distintas a terceiros, é preciso implementar [OAuth com autorização individual](https://www.mercadopago.com.br/developers/pt/docs/security/oauth/creation), segregação de tokens e fluxo de revogação. O vínculo de conta própria não deve ser compartilhado.
+## Armazenamento
 
-Os testes utilizam dados fictícios e um provedor simulado. Valide uma amostra de registros com o extrato da instituição antes de usar a importação regularmente.
+- Windows guarda orcamento.dat e anterior.dat em %LOCALAPPDATA%\\TigreFinanceiro. A proteção usa [DPAPI](https://learn.microsoft.com/pt-br/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) com o contexto do usuário, com escrita em arquivo temporário e troca após gravação. O perfil WebView2, as licenças e o carregador ficam na mesma pasta. Os arquivos .dat dependem do usuário e computador originais. O aplicativo não pede senha para abrir uma sessão do Windows já autenticada.
+- Web guarda o orçamento no IndexedDB TigreFinanceiro_v2, registro perfil, no navegador local, sem a proteção DPAPI nativa do executável. Preferências de lembrete e visibilidade são locais e não entram no backup.
+- Arquivo .tigre usa Web Crypto, PBKDF2 com SHA-256 e 600 mil iterações, salt aleatório, AES-GCM de 256 bits e IV aleatório. O código usa as bibliotecas padrão do sistema. A restauração valida o formato, esquema e identificadores antes da prévia. Limites operacionais de 80 mil lançamentos e 24 milhões de unidades UTF-16 por perfil. Evite salvar em pasta sincronizada se desejar manter os arquivos só no PC.
+
+## Compilar e verificar
+
+Use Node 24 e as dependências do lockfile. Execute `npm ci`, `node tests/checks.mjs` e `node_modules/.bin/tsc --noEmit`. Para gerar um PDF de teste no Linux, defina `PDF_SAMPLE=/tmp/relatorio.pdf` ao executar os testes. A compilação web usa `npm run build` e o vínculo D1 DB existente apenas para recuperação. Para reproduzir os testes locais não são necessários tokens ou dados pessoais.
+
+A compilação cruzada do Windows usa Zig 0.13.0 para Linux x86_64 e o [SDK Microsoft.Web.WebView2 1.0.2903.40](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.2903.40) extraído. Em sistemas sensíveis à caixa do nome, disponibilize o cabeçalho eventtoken.h do Zig com o nome EventToken.h no include do SDK.
+
+```sh
+export WEBVIEW2_SDK=/caminho/do/sdk-extraido
+export ZIG=/caminho/do/zig
+cp "$(dirname "$ZIG")/lib/libc/include/any-windows-any/eventtoken.h" "$WEBVIEW2_SDK/build/native/include/EventToken.h"
+node windows/build.mjs
+python3 -m pip install pefile
+python3 windows/verify.py
+```
+
+A saída é outputs/win/TigreFinanceiro.exe. Distribua apenas o executável. Os arquivos de licença são incorporados e extraídos ao abrir. A verificação estática compara os nove recursos do PE, o ícone, o manifesto, a arquitetura e as importações. Os testes cobrem o protocolo WebView2 com um simulador. Antes de distribuir em produção, teste abertura, gravação, reabertura, exportação, restauração e execução offline em Windows real com perfil de teste e assine o binário.

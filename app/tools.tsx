@@ -1,10 +1,13 @@
 'use client'
-import { useState, useEffect } from 'react'
+import { desktop, exportWindows } from '@/lib/local'
+import { useState, useEffect, useEffectEvent } from 'react'
 import { Bell, CalendarPlus, Copy, ExternalLink, PiggyBank, ShieldCheck, Sparkles } from 'lucide-react'
 import { cash, today, days, label } from '@/lib/money'
 import { Dialog, type Summary, type Money, Warning } from './ui'
-export function download(content: string, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }))
+export async function download(content: BlobPart, name: string, type: string) {
+  const file = new Blob([content], { type })
+  if (desktop) return exportWindows(file, name)
+  const url = URL.createObjectURL(file)
   const link = document.createElement('a')
   link.href = url
   link.download = name
@@ -22,7 +25,7 @@ export function Reminder({
 }) {
   const [time, setTime] = useState(active || '20:00')
   const [error, setError] = useState('')
-  function calendar() {
+  async function calendar() {
     const d = new Date()
     const when = (d.toTimeString().slice(0, 5) >= time ? days(today(), 1) : today()).replaceAll('-', '')
     const stamp = d.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z'
@@ -39,7 +42,7 @@ export function Reminder({
       'RRULE:FREQ=DAILY',
       'SUMMARY:Fez alguma compra hoje?',
       'DESCRIPTION:Registre no Tigre Financeiro',
-      'URL:' + location.origin + '/?registrar=1',
+      ...(desktop ? [] : ['URL:' + location.origin + '/?registrar=1']),
       'BEGIN:VALARM',
       'ACTION:DISPLAY',
       'TRIGGER:PT0M',
@@ -49,7 +52,12 @@ export function Reminder({
       'END:VCALENDAR',
       '',
     ]
-    download(lines.join('\r\n'), 'Lembrete-Tigre.ics', 'text/calendar;charset=utf-8')
+    try {
+      await download(lines.join('\r\n'), 'Lembrete-Tigre.ics', 'text/calendar;charset=utf-8')
+    } catch (e) {
+      setError((e as Error).message)
+      return
+    }
     setError(
       'Abra o arquivo na sua agenda e confirme a importação uma única vez. Edite ou remova o evento diretamente na agenda.',
     )
@@ -72,7 +80,7 @@ export function Reminder({
           className="primary"
           disabled={!time}
           onClick={async () => {
-            if ('Notification' in window && Notification.permission === 'default') {
+            if (!desktop && 'Notification' in window && Notification.permission === 'default') {
               try {
                 await Notification.requestPermission()
               } catch {}
@@ -89,8 +97,8 @@ export function Reminder({
           </button>
         )}
         <p>
-          Se o navegador permitir, também será exibida uma notificação do sistema. Para receber o
-          lembrete com o app fechado, importe o evento com alarme no seu calendário.
+          No navegador, você pode permitir notificações do sistema. Para receber o lembrete com o app
+          fechado, importe o evento com alarme no seu calendário.
         </p>
         <button className="soft" disabled={!time} onClick={calendar}>
           <CalendarPlus />
@@ -102,46 +110,49 @@ export function Reminder({
   )
 }
 export function useDaily(time: string, onDay: (day: string) => void, notify: () => void) {
-  useEffect(() => {
-    function tick() {
-      const date = new Date()
-      const day = today(date)
-      onDay(day)
-      if (
-        !time ||
-        date.toTimeString().slice(0, 5) < time ||
-        localStorage.getItem('tigre.reminded') === day
-      )
-        return
-      localStorage.setItem('tigre.reminded', day)
-      notify()
-      if ('Notification' in window && Notification.permission === 'granted') {
-        const options = {
-          body: 'Fez alguma compra hoje? Registre no Tigre.',
-          icon: '/tigre192.png',
-          tag: 'tigre-daily',
-        }
-        if ('serviceWorker' in navigator)
-          navigator.serviceWorker
-            .getRegistration()
-            .then((r) =>
-              r
-                ? r.showNotification('Tigre Financeiro', options)
-                : void new Notification('Tigre Financeiro', options),
-            )
-            .catch(() => {})
-        else
-          try {
-            new Notification('Tigre Financeiro', options)
-          } catch {}
+  const tick = useEffectEvent(() => {
+    const date = new Date()
+    const day = today(date)
+    onDay(day)
+    if (
+      !time ||
+      date.toTimeString().slice(0, 5) < time ||
+      localStorage.getItem('tigre.reminded') === day
+    )
+      return
+    localStorage.setItem('tigre.reminded', day)
+    notify()
+    if ('Notification' in window && Notification.permission === 'granted') {
+      const options = {
+        body: 'Fez alguma compra hoje? Registre no Tigre.',
+        icon: '/tigre192.png',
+        tag: 'tigre-daily',
       }
+      if ('serviceWorker' in navigator)
+        navigator.serviceWorker
+          .getRegistration()
+          .then((r) =>
+            r
+              ? r.showNotification('Tigre Financeiro', options)
+              : void new Notification('Tigre Financeiro', options),
+          )
+          .catch(() => {})
+      else
+        try {
+          new Notification('Tigre Financeiro', options)
+        } catch {}
     }
-    tick()
-    const timer = setInterval(tick, 25000)
-    document.addEventListener('visibilitychange', tick)
+  })
+  useEffect(() => {
+    function check() {
+      tick()
+    }
+    check()
+    const timer = setInterval(check, 25000)
+    document.addEventListener('visibilitychange', check)
     return () => {
       clearInterval(timer)
-      document.removeEventListener('visibilitychange', tick)
+      document.removeEventListener('visibilitychange', check)
     }
   }, [time])
 }
@@ -230,10 +241,8 @@ export function Learn({ t, m, fmt }: { t: Summary; m: string; fmt: Money }) {
         <Dialog title="Dicas com o ChatGPT" close={() => toggle(false)}>
           <div className="stack">
             <p>
-              {include
-                ? 'Copie e cole a pergunta no ChatGPT para enviar os valores.'
-                : 'Ao abrir com a pergunta, o texto abaixo é enviado pelo link ao ChatGPT e pode ficar no histórico do navegador. Se preferir, copie e cole manualmente.'}{' '}
-              Os nomes dos lançamentos ficam fora da pergunta.
+              O Tigre não envia dados ao ChatGPT. Confira a pergunta e, se quiser, copie e cole no
+              serviço externo. Os nomes dos lançamentos ficam fora da pergunta.
             </p>
             <label className="check">
               <input
@@ -268,17 +277,8 @@ export function Learn({ t, m, fmt }: { t: Summary; m: string; fmt: Money }) {
               Copiar pergunta
             </button>
             {copy && <small role="status">{copy}</small>}
-            <a
-              className="soft"
-              href={
-                include
-                  ? 'https://chatgpt.com/'
-                  : 'https://chatgpt.com/?q=' + encodeURIComponent(prompt)
-              }
-              target="_blank"
-              rel="noreferrer"
-            >
-              {include ? 'Abrir ChatGPT' : 'Abrir ChatGPT com a pergunta'}
+            <a className="soft" href="https://chatgpt.com/" target="_blank" rel="noreferrer">
+              Abrir ChatGPT
               <ExternalLink />
             </a>
           </div>

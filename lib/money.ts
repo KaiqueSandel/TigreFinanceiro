@@ -13,7 +13,14 @@ export type Item = {
   count?: number
   source?: string
 }
-export type Ledger = { name: string; incomes: Record<string, number>; items: Item[] }
+export type Ledger = {
+  name: string
+  incomes: Record<string, number>
+  items: Item[]
+  limits?: Record<string, Record<string, number>>
+  watch?: string[]
+  goal?: { name: string; target: number; saved: number; end: string }
+}
 export const kinds: Record<string, string> = {
   'Despesa comum': 'Outros',
   'Fatura do cartão': 'Cartão',
@@ -33,6 +40,8 @@ export const kinds: Record<string, string> = {
   'Plano de saúde': 'Saúde',
   'Mensalidade escolar': 'Educação',
   Assinatura: 'Lazer',
+  'Jogos e itens virtuais': 'Jogos',
+  'Tarifas e juros': 'Dívidas',
   Impostos: 'Outros',
   Boleto: 'Outros',
   Pix: 'Outros',
@@ -44,6 +53,7 @@ export const colors: Record<string, string> = {
   Transporte: '#41d6c0',
   Compras: '#ffa961',
   Lazer: '#62a1ff',
+  Jogos: '#c58bfa',
   Saúde: '#ec7d64',
   Dívidas: '#f67890',
   Cartão: '#6d96fa',
@@ -81,7 +91,7 @@ export function validDate(s: string) {
 }
 export function shift(s: string, n: number) {
   const [y, m, d] = s.split('-').map(Number)
-  let last = new Date(y, m + n, 0, 12)
+  const last = new Date(y, m + n, 0, 12)
   return today(new Date(y, m - 1 + n, Math.min(d || 1, last.getDate()), 12))
 }
 export function days(s: string, n: number) {
@@ -143,6 +153,11 @@ export function totals(data: Ledger, m: string) {
 export function classify(input: string) {
   const s = normalize(input)
   const cats: [string, RegExp][] = [
+    [
+      'Jogos',
+      /\b(skins?(?! care\b)|robux|steam|valorant|fortnite|free fire|diamantes no jogo|riot points|v[- ]?bucks|passe de batalha|loot ?box(es)?|jogos? online|itens? virtuais?|coins? no jogo|gacha)\b/,
+    ],
+    ['Dívidas', /\b(juros|multa|rotativo|agiota|cheque especial)\b/],
     [
       'Alimentação',
       /supermercado|mercad(inho|o)(?! pago| livre)|atacadao|atacarejo|ifood|restaurante|padaria|lanche|almoco|jantar|pizza|hamburg|feira|cafe|comida|acougue|hortifruti|sushi|sorvete|mcdonald/,
@@ -274,7 +289,9 @@ export function sample(now: string): Ledger {
   push('Internet Vivo', 119.9, due(6), 'Moradia', false, 'Internet')
   push('Plano de saúde', 431.4, due(8), 'Saúde', false, 'Plano de saúde')
   push('Aluguel', 1493.6, ago(15), 'Moradia', true, 'Aluguel')
-  push('Atacadão', 814.2, ago(10), 'Alimentação', true)
+  push('Skin no jogo', 89.9, ago(4), 'Jogos', true)
+  push('iFood', 49.9, ago(2), 'Alimentação', true)
+  push('Atacadão', 674.4, ago(10), 'Alimentação', true)
   push('Posto de gasolina', 237.5, ago(8), 'Transporte', true)
   for (let i = 0; i < 12; i++)
     push('Financiamento da moto', 500, shift(ago(5), i - 3), 'Transporte', i <= 3, 'Financiamento', {
@@ -289,5 +306,11 @@ export function sample(now: string): Ledger {
     push('Aluguel', 1493.6, shift(ago(15), -i), 'Moradia', true, 'Aluguel')
     push('Mercado', 810 + i * 32, shift(ago(10), -i), 'Alimentação', true)
   }
-  return { items, incomes: { '1900-01': 800000 }, name: 'Demonstração' }
+  return {
+    items,
+    incomes: { '1900-01': 800000 },
+    name: 'Demonstração',
+    limits: { [month(now)]: { Alimentação: 145000, Jogos: 15000 } },
+    goal: { name: 'Reserva de emergência', saved: 150000, target: 600000, end: month(shift(now, 8)) },
+  }
 }

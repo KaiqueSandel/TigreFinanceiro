@@ -1,3 +1,5 @@
+import 'fake-indexeddb/auto'
+import { writeFileSync } from 'node:fs'
 // Run with node tests/checks.mjs on Node 24. No credentials or external services.
 import { build } from 'esbuild'
 import { DatabaseSync } from 'node:sqlite'
@@ -8,7 +10,7 @@ import { test } from 'node:test'
 const bundled = await build({
   stdin: {
     contents:
-      'export * from "./lib/money"; export * from "./lib/csv"; export * as ledger from "./app/api/ledger/route";export * as mp from "./app/api/mercadopago/route"',
+      'export * from "./lib/money"; export * from "./lib/csv"; export * as ledger from "./app/api/ledger/route";export * from "./lib/local";export * from "./lib/analysis";export * from "./lib/report"',
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -43,10 +45,28 @@ globalThis.testEnv = {
     }),
   },
 }
-const { parseLine, cents, deleteMatch, shift, schedule, sample, totals, importCSV, ledger, mp } =
-  await import(
-    'data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].contents).toString('base64')
-  )
+const {
+  parseLine,
+  cents,
+  deleteMatch,
+  shift,
+  schedule,
+  sample,
+  totals,
+  importCSV,
+  ledger,
+  writeLocal,
+  readLocal,
+  validate,
+  backup,
+  restore,
+  analyze,
+  contribution,
+  forecast,
+  reportPDF,
+} = await import(
+  'data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].contents).toString('base64')
+)
 const today = '2026-12-20'
 const fixture = sample(today)
 test('Portuguese expense and income messages, both decimal separators and date handling', () => {
@@ -134,54 +154,150 @@ test('Portuguese CSV and Mercado Pago CSV with duplicate detection', () => {
   )
   assert.throws(() => importCSV('a,b,c\n1,2,3', []))
 })
-const origin = 'https://example.test'
-const req = (rev, data, o = origin) =>
-  new Request(origin + '/api/ledger', {
-    method: 'POST',
-    body: JSON.stringify({ rev, data }),
-    headers: { 'Content-Type': 'application/json', 'X-Tigre': '1', origin: o },
-  })
-test('Storage uses the signed-in account, validates income, rejects stale revisions', async () => {
+test('V1 history is read-only and requires an explicit owner request', async () => {
+  const req = new Request('https://tigre.test/api/ledger', { headers: { 'X-Tigre-Migrate': '1' } })
+  assert.equal(ledger.POST, undefined)
   globalThis.testUser = null
-  assert.equal((await ledger.POST(req(0, fixture))).status, 401)
+  assert.equal((await ledger.GET(req)).status, 403)
   globalThis.testUser = { userId: 'A' }
-  assert.equal((await ledger.POST(req(0, fixture, 'https://other.test'))).status, 403)
-  assert.equal((await ledger.POST(req(0, { ...fixture, incomes: { '2026-12': 0 } }))).status, 400)
-  assert.equal((await ledger.POST(req(0, { ...fixture, incomes: {} }))).status, 400)
-  assert.equal((await ledger.POST(req(0, fixture))).status, 200)
-  assert.equal((await ledger.POST(req(0, fixture))).status, 409)
-  assert.deepEqual((await (await ledger.GET()).json()).data, fixture)
-  const next = { ...fixture, items: fixture.items.slice(1) }
-  assert.equal((await ledger.POST(req(1, next))).status, 200)
-  assert.equal((await ledger.POST(req(1, fixture))).status, 409)
+  db.prepare('insert into accounts (owner,revision,ledger) values (?,1,?)').run(
+    'A',
+    JSON.stringify(fixture),
+  )
+  assert.equal((await ledger.GET(new Request('https://tigre.test/api/ledger'))).status, 403)
+  assert.deepEqual((await (await ledger.GET(req)).json()).data, fixture)
   globalThis.testUser = { userId: 'B' }
-  assert.equal((await (await ledger.GET()).json()).data, null)
-  globalThis.testUser = { userId: 'A' }
-  assert.deepEqual((await (await ledger.GET()).json()).data, next)
+  assert.equal((await (await ledger.GET(req)).json()).data, null)
 })
-test('Only a linked owner can read the allowed Mercado Pago report (mock provider)', async () => {
-  const old = globalThis.fetch
-  const r = new Request(origin + '/api/mercadopago?id=131')
-  globalThis.testEnv.MP_ACCESS_TOKEN = 'test'
-  globalThis.testEnv.MP_TIGRE_USER_ID = 'A'
-  globalThis.testUser = { userId: 'B' }
-  let calls = 0
-  globalThis.fetch = async (url) => {
-    calls++
-    assert.ok(url.startsWith('https://api.mercadopago.com/v1/account/settlement_report/'))
-    if (url.endsWith('/list'))
-      return Response.json([
-        { id: 131, file_name: 'report.csv', begin_date: '2026-01-01', end_date: '2026-02-01' },
-      ])
-    return new Response(csv)
+test('IndexedDB persistence, backup rotation and two-window conflicts', async () => {
+  assert.equal(await readLocal(), null)
+  assert.equal(await writeLocal(fixture, 0), 1)
+  assert.deepEqual((await readLocal()).data, fixture)
+  await assert.rejects(() => writeLocal(fixture, 0), /Outra janela/)
+  const edited = { ...fixture, items: fixture.items.slice(1) }
+  assert.equal(await writeLocal(edited, 1), 2)
+  assert.deepEqual((await readLocal()).data, edited)
+  assert.deepEqual((await readLocal(true)).data, fixture)
+  assert.throws(() => validate({ ...fixture, incomes: {} }))
+  assert.throws(() => validate({ ...fixture, items: [fixture.items[0], fixture.items[0]] }))
+})
+test('Portable backups preserve income, series, goals, limits and extra rules; invalid files are rejected', async () => {
+  const data = { ...fixture, watch: ['cafe'] }
+  const password = 'senha-ficticia-123'
+  const encoded = await backup(data, password)
+  assert.ok(!encoded.includes('Supermercado'))
+  assert.deepEqual(await restore(encoded, password), data)
+  await assert.rejects(() => restore(encoded, 'senha-errada'))
+  await assert.rejects(() => restore(encoded.slice(0, -1), password))
+})
+test('Report groups expenses, excludes income, detects skins, aggregates repeat merchants', () => {
+  const x = parseLine('gastei 29,90 em skin no jogo', today)
+  assert.equal(x.category, 'Jogos')
+  const db = {
+    ...fixture,
+    items: [
+      { ...x, id: 'a' },
+      { ...x, id: 'b', name: x.name.toUpperCase() },
+      { ...x, id: 'c', income: true },
+      { ...x, id: 'd', name: 'Skin care' },
+      { ...x, id: 'e', name: 'Doce', category: 'Outros' },
+    ],
+    watch: ['doce'],
   }
+  db.items[3].category = 'Saúde'
+  const a = analyze(db, '2026-12', today)
+  assert.equal(a.stores[0].amount, 5980)
+  assert.equal(a.warnings[0].amount, 5980)
+  assert.equal(a.t.spent, 11960)
+  assert.equal(a.t.income, 802990)
+  assert.equal(a.comparison, null)
+  assert.equal(a.trend.length, 6)
+  assert.equal(a.warnings[1].amount, 2990)
+  assert.equal(analyze(fixture, '2026-12', today).flagged, 13980)
+})
+test('Installment simulation preserves cents and accounts for prior commitments', () => {
+  const f = forecast(fixture, '2026-12-31', 3, 600001)
+  assert.equal(f[0].headroom, -56001)
+  assert.equal(f[2].day, '2027-02-28')
+  assert.equal(
+    f.reduce((a, b) => a + b.cents, 0),
+    600001,
+  )
+  assert.equal(contribution(fixture.goal, today), 50000)
+})
+test('PDF detailed, multi-page, accented names, empty month and long input', async () => {
+  const pdf = await reportPDF(fixture, '2026-12', today, true)
+  assert.equal(new TextDecoder().decode(pdf.slice(0, 4)), '%PDF')
+  if (process.env.PDF_SAMPLE) writeFileSync(process.env.PDF_SAMPLE, pdf)
+  for (const items of [
+    [],
+    Array.from({ length: 200 }, (_, i) => ({
+      ...fixture.items[0],
+      name: 'Café ☕ ' + String(i) + 'x'.repeat(80),
+      id: String(i),
+    })),
+  ]) {
+    assert.ok((await reportPDF({ ...fixture, items }, '2026-12', today, true)).length > 1000)
+  }
+})
+test('Windows bridge protocol, native acknowledgement, restore point and exported bytes', async () => {
+  const src = await build({
+    entryPoints: ['lib/local.ts'],
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    write: false,
+  })
+  const listeners = new Set()
+  let current = null,
+    previous = null,
+    exported
+  const webview = {
+    addEventListener: (k, f) => listeners.add(f),
+    removeEventListener: (k, f) => listeners.delete(f),
+    postMessage: (msg) => {
+      assert.match(msg, /^[a-f0-9-]{36}\|/)
+      let cmd = msg.slice(37),
+        result = '!Comando inesperado'
+      if (cmd === 'read') result = JSON.stringify(current)
+      if (cmd === 'previous') result = JSON.stringify(previous)
+      if (cmd.startsWith('save ')) {
+        const prefix = 'save ' + (current?.rev ?? 0) + ' '
+        if (!cmd.startsWith(prefix)) result = '!Os dados mudaram.'
+        else {
+          const json = cmd.slice(prefix.length)
+          assert.ok(json.startsWith('{"rev":'))
+          previous = current
+          current = JSON.parse(json)
+          result = 'ok'
+        }
+      }
+      if (cmd.startsWith('export ')) {
+        exported = cmd.slice(7)
+        result = 'ok'
+      }
+      for (const f of listeners) f({ data: msg.slice(0, 37) + result })
+    },
+  }
+  globalThis.location = { origin: 'https://tigre.invalid' }
+  globalThis.window = { chrome: { webview } }
   try {
-    assert.equal((await (await mp.GET(r)).json()).ready, false)
-    assert.equal(calls, 0)
-    globalThis.testUser = { userId: 'A' }
-    assert.equal((await (await mp.GET(r)).json()).items.length, 2)
-    assert.equal(calls, 2)
+    const desktop = await import(
+      'data:text/javascript;base64,' + Buffer.from(src.outputFiles[0].contents).toString('base64')
+    )
+    assert.equal(desktop.desktop, true)
+    assert.equal(await desktop.readLocal(), null)
+    await desktop.writeLocal(fixture, 0)
+    assert.deepEqual((await desktop.readLocal()).data, fixture)
+    await assert.rejects(() => desktop.writeLocal(fixture, 0), /mudaram/)
+    await desktop.writeLocal({ ...fixture, name: 'Segundo' }, 1)
+    assert.deepEqual((await desktop.readLocal(true)).data, fixture)
+    const bytes = await reportPDF(fixture, '2026-12', today, true)
+    await desktop.exportWindows(new Blob([bytes]), 'Tigre-2026-12.pdf')
+    assert.equal(exported, 'Tigre-2026-12.pdf|' + Buffer.from(bytes).toString('base64'))
+    assert.equal(listeners.size, 0)
   } finally {
-    globalThis.fetch = old
+    delete globalThis.window
+    delete globalThis.location
   }
 })
