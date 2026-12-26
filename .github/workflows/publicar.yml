@@ -1,0 +1,101 @@
+name: Verificar e publicar o Tigre
+"on":
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      versao: ${{ steps.pacote.outputs.versao }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Instalar dependências e verificar o projeto
+        run: |
+          npm ci
+          npm test
+          npm run check
+          npm run build
+      - name: Preparar o SDK do WebView2 e o compilador
+        run: |
+          python3 -m venv "$RUNNER_TEMP/build-env"
+          "$RUNNER_TEMP/build-env/bin/pip" install ziglang==0.13.0 pefile==2024.8.26
+          sdk="$RUNNER_TEMP/webview2"
+          curl -fLsS --retry 3 https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.2903.40/microsoft.web.webview2.1.0.2903.40.nupkg -o webview2.zip
+          echo "ef128016dd1e51c59178c827ed5b8aa3322c57afa8675d930f8109505542ad74  webview2.zip" | sha256sum -c -
+          unzip -q webview2.zip -d "$sdk"
+          zigdir=$("$RUNNER_TEMP/build-env/bin/python" -c 'import pathlib, ziglang; print(pathlib.Path(ziglang.__file__).parent)')
+          cp "$zigdir/lib/libc/include/any-windows-any/eventtoken.h" "$sdk/build/native/include/EventToken.h"
+          echo "ZIG=$zigdir/zig" >> "$GITHUB_ENV"
+          echo "WEBVIEW2_SDK=$sdk" >> "$GITHUB_ENV"
+      - name: Gerar e conferir o executável e o código-fonte
+        id: pacote
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "versao=$version" >> "$GITHUB_OUTPUT"
+          npm run build:windows
+          "$RUNNER_TEMP/build-env/bin/python" windows/verify.py
+          mkdir release
+          cp outputs/win/TigreFinanceiro.exe release/
+          git archive --format=zip --prefix="TigreFinanceiro-$version/" -o release/TigreFinanceiro-fonte.zip HEAD
+          cd release
+          unzip -tq TigreFinanceiro-fonte.zip
+          sha256sum TigreFinanceiro-fonte.zip TigreFinanceiro.exe > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v6
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: tigre-${{ github.run_id }}-${{ github.run_attempt }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 5
+
+  publicar:
+    needs: verificar
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'KaiqueSandel/TigreFinanceiro'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency: tigre-publicacao
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: tigre-${{ github.run_id }}-${{ github.run_attempt }}
+          path: release
+      - name: Publicar apenas versões novas e testadas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verificar.outputs.versao }}
+        working-directory: release
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sha256sum -c SHA256SUMS.txt
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if ! dpkg --compare-versions "$VERSION" gt "${latest#v}"; then
+            echo "A versão $latest já está disponível. Nenhum arquivo foi substituído."
+            exit 0
+          fi
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$GITHUB_SHA" != "$head" ]]; then
+            echo "A branch main avançou. A publicação fica a cargo da nova revisão."
+            exit 0
+          fi
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Tigre Financeiro $VERSION" --generate-notes --latest \
+            --notes "Windows x64 com WebView2. Faça backup antes de atualizar. Executável sem assinatura digital. Consulte o CHANGELOG.md para ver as mudanças." \
+            TigreFinanceiro.exe TigreFinanceiro-fonte.zip SHA256SUMS.txt
