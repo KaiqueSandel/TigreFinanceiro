@@ -7,6 +7,8 @@ import {
 } from 'firebase/auth'
 import {
   doc,
+  disableNetwork,
+  enableNetwork,
   getDocFromServer,
   initializeFirestore,
   onSnapshot,
@@ -54,6 +56,7 @@ export async function connect(projectId: string, apiKey: string, email: string, 
     return {
       scope: projectId + '/' + user.uid,
       close,
+      network: (online: boolean) => (online ? enableNetwork(db) : disableNetwork(db)),
       listen: (change: () => void, failed: () => void) =>
         onSnapshot(
           ref,

@@ -25,7 +25,7 @@ A nuvem é opcional. O projeto não inclui uma conta ou servidor configurado. Us
 - O aplicativo envia um documento em `tigre/{uid}` com revisão e conteúdo cifrado (AES-GCM, chave derivada com PBKDF2, salt e IV aleatórios). O serviço observa metadados como conta, tamanho e horário. O orçamento local do Android não recebe uma segunda camada de criptografia do Tigre.
 - Limite de 950.000 caracteres para o pacote cifrado. Acima disso, o perfil permanece local. Cada gravação transmite o perfil inteiro. Confira o uso do seu projeto Firebase.
 - A última versão comum é guardada cifrada localmente. O app combina alterações por identificador de lançamento, mês de renda e categoria de limite. Metas e listas de alerta são comparadas como unidades. Uma transação rejeita uma gravação desatualizada. Lançamentos digitados separadamente com IDs diferentes são distintos.
-- Em conflito, escolha o lado para os campos divergentes. Sem referência comum, a escolha vale para o perfil inteiro. Exporte cópias dos dois antes de decidir. Desconecte antes de restaurar um backup para evitar propagar uma restauração por engano.
+- Em conflito, escolha o lado para os campos divergentes. Sem referência comum, a escolha vale para o perfil inteiro. Exporte cópias dos dois antes de decidir. A restauração manual de um backup desconecta a sessão. Ao reconectar, confira qual perfil deseja usar.
 - Pendentes de validação em aparelho físico, autenticação de ponta a ponta com projeto próprio, assinatura permanente e ensaio de atualização. O emulador usa identidades fictícias.
 
 ## Reproduzir
@@ -33,3 +33,9 @@ A nuvem é opcional. O projeto não inclui uma conta ou servidor configurado. Us
 Use Node 24, JDK 21 e SDK Android 35. Execute `npm ci`, `npm test`, `npm run check`, `npm run build:android` e, na pasta android, `bash gradlew :app:assembleDebug`. A pasta android é gerada pelo Capacitor. Mantenha as fontes em native e scripts/android.mjs. Para Windows, siga [o guia](guia.md#compilar-e-verificar). A receita completa, incluindo o emulador e a verificação dos binários, está em [beta.yml](../.github/workflows/beta.yml). Para os testes integrados, inicie o emulador com as regras deste repositório e projeto demo-tigre em 127.0.0.1:8789 e execute `TIGRE_EMULATOR=1 npm test`.
 
 A publicação da prévia é separada da estável. Remova a trava de publicação de 3.0.0 em publicar.yml apenas após homologação e revisão do processo de assinatura.
+
+### Validação desta prévia
+
+- Os 24 testes da 2.2 e cinco testes adicionais cobrem o formato do backup, agendamentos, alteração e exclusão concorrentes, isolamento entre contas e revisões obsoletas. As recusas de acesso no log são esperadas nos testes de autorização.
+- Em duas sessões Chromium isoladas (375 e 1440 pixels), com Authentication e Firestore emulados, importamos um .tigre criado pela 2.2. A edição chegou à janela menor e a alteração no sentido inverso chegou após a reconexão. Conferimos renda e agendamento único no armazenamento dos dois lados.
+- Se o Maven Central limitar downloads, use `bash gradlew --no-daemon --max-workers=3 -I ../native/mirror.gradle :app:assembleDebug` dentro da pasta android. A receita de CI usa o espelho do Google.

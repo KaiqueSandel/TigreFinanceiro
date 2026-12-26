@@ -106,6 +106,7 @@ export default function App() {
   const previousDay = useRef('')
   const [data, set] = useState<Ledger | null>(null)
   const [demo, setDemo] = useState(true)
+  const [syncSession, resetSync] = useState(0)
   const [rev, setRev] = useState(0)
   const [error, setError] = useState('')
   const [saveError, saveProblem] = useState('')
@@ -157,7 +158,8 @@ export default function App() {
     reminder,
     (day) => {
       const prev = previousDay.current
-      if (prev && month(prev) !== month(day)) setM((old) => (old === month(prev) ? month(day) : old))
+      if (prev && month(prev) !== month(day))
+        setM((old) => (old === month(prev) ? month(day) : old))
       previousDay.current = day
       updateNow(day)
     },
@@ -398,7 +400,10 @@ export default function App() {
     const note = x.name + ' · ' + fmt(x.cents) + ' · ' + x.category
     save({ ...db, items: [x, ...db.items] }, 'Registrado · ' + note, () => {
       setM(month(x.day))
-      msg((prev) => [...prev, { question: s, answer: 'Registrado em ' + dateBR(x.day) + ' · ' + note }])
+      msg((prev) => [
+        ...prev,
+        { question: s, answer: 'Registrado em ' + dateBR(x.day) + ' · ' + note },
+      ])
     })
   }
   function toggle() {
@@ -408,7 +413,8 @@ export default function App() {
     } catch {}
   }
   async function exportData() {
-    const escape = (s: string) => '"' + (/^[=+@-]/.test(s) ? "'" : '') + s.replaceAll('"', '""') + '"'
+    const escape = (s: string) =>
+      '"' + (/^[=+@-]/.test(s) ? "'" : '') + s.replaceAll('"', '""') + '"'
     const rows = db.items.map((x) =>
       [
         dateBR(x.day),
@@ -541,7 +547,9 @@ export default function App() {
   return (
     <Saving.Provider value={{ busy, error: saveError }}>
       <div className="shell">
-        {mobile && <button className="shade" aria-label="Fechar menu" onClick={() => drawer(false)} />}
+        {mobile && (
+          <button className="shade" aria-label="Fechar menu" onClick={() => drawer(false)} />
+        )}
         <aside className={mobile ? 'open' : ''}>
           <div className="brand" onClick={() => navigate(0)}>
             <img src="/favicon.svg" alt="" />
@@ -608,17 +616,30 @@ export default function App() {
               </button>
             )}
           </div>
-          <CloudPanel visible={tab===6} local={demo?null:data} rev={rev} blocked={!!popup||busy}
-            go={()=>navigate(6)} save={async next=>{
-              if(locked.current)throw Error('Gravação em andamento')
-              locked.current=true
+          <CloudPanel
+            key={syncSession}
+            visible={tab === 6}
+            local={demo ? null : data}
+            rev={rev}
+            blocked={!!popup || busy}
+            go={() => navigate(6)}
+            save={async (next) => {
+              if (locked.current) throw Error('Gravação em andamento')
+              locked.current = true
               block(true)
-              try{
-                setRev(await writeLocal(next,rev))
-                set(next);setDemo(false);msg([]);filter(defaultQuery)
+              try {
+                setRev(await writeLocal(next, rev))
+                set(next)
+                setDemo(false)
+                msg([])
+                filter(defaultQuery)
                 say('Perfil atualizado pela sincronização')
-              }finally{locked.current=false;block(false)}
-            }}/>
+              } finally {
+                locked.current = false
+                block(false)
+              }
+            }}
+          />
           {demo && (
             <div className="demoBanner row between wrap">
               <span>
@@ -638,7 +659,13 @@ export default function App() {
           {tab === 0 && (
             <div className="overview">
               <div className="columns top">
-                <Balance t={t} fmt={fmt} hidden={hidden} toggle={toggle} explain={() => pop('calc')} />
+                <Balance
+                  t={t}
+                  fmt={fmt}
+                  hidden={hidden}
+                  toggle={toggle}
+                  explain={() => pop('calc')}
+                />
                 <Health t={t} fmt={fmt} explain={() => pop('calc')} />
               </div>
               <Warning t={t} fmt={fmt} />
@@ -646,8 +673,8 @@ export default function App() {
                 <button className="alert red row" onClick={() => navigate(2)}>
                   <Clock3 />
                   <span>
-                    Há {past.length} {past.length === 1 ? 'conta vencida' : 'contas vencidas'} no valor
-                    de {fmt(sum(past))}. Revisar agora
+                    Há {past.length} {past.length === 1 ? 'conta vencida' : 'contas vencidas'} no
+                    valor de {fmt(sum(past))}. Revisar agora
                   </span>
                 </button>
               )}
@@ -661,7 +688,8 @@ export default function App() {
                   >
                     <Target />
                     <span>
-                      {l.name} · {Math.floor(l.ratio)}% do limite de {fmt(l.cap)}. Revisar planejamento
+                      {l.name} · {Math.floor(l.ratio)}% do limite de {fmt(l.cap)}. Revisar
+                      planejamento
                     </span>
                   </button>
                 ))}
@@ -841,8 +869,8 @@ export default function App() {
                   </span>
                 </div>
                 <small>
-                  O Tigre registra os itens com a marca “Agendado” na data indicada. As outras contas
-                  precisam de confirmação. Toque em um item para editar ou cancelar.
+                  O Tigre registra os itens com a marca “Agendado” na data indicada. As outras
+                  contas precisam de confirmação. Toque em um item para editar ou cancelar.
                 </small>
                 {dated.length ? (
                   Array.from(new Set(dated.slice(0, limit).map((x) => month(x.day)))).map((k) => (
@@ -876,8 +904,8 @@ export default function App() {
                 <h2>Converse com o Tigre</h2>
               </div>
               <p>
-                Registre uma compra, agende uma entrada ou saída, consulte o saldo ou peça para excluir
-                um lançamento. Use uma mensagem por vez.
+                Registre uma compra, agende uma entrada ou saída, consulte o saldo ou peça para
+                excluir um lançamento. Use uma mensagem por vez.
               </p>
               <div
                 className="conversation"
@@ -886,8 +914,8 @@ export default function App() {
                 }}
               >
                 <div className="bubble">
-                  Experimente “Gastei R$ 45,90 no supermercado” ou “Agende uma entrada de 200 de freela
-                  para amanhã”. Para outra data, use “dia 30” ou dia/mês/ano.
+                  Experimente “Gastei R$ 45,90 no supermercado” ou “Agende uma entrada de 200 de
+                  freela para amanhã”. Para outra data, use “dia 30” ou dia/mês/ano.
                 </div>
                 {messages.map((a, i) => (
                   <div key={i}>
@@ -910,7 +938,8 @@ export default function App() {
               </div>
               <Quick submit={send} full />
               <small>
-                O assistente reconhece comandos em português. A conversa termina ao recarregar a página.
+                O assistente reconhece comandos em português. A conversa termina ao recarregar a
+                página.
               </small>
             </section>
           )}
@@ -937,7 +966,11 @@ export default function App() {
                   <HardDrive />
                   <span className="grow">
                     <b>
-                      {android?'Armazenamento no Android':desktop ? 'Armazenamento local no Windows' : 'Armazenamento neste navegador'}
+                      {android
+                        ? 'Armazenamento no Android'
+                        : desktop
+                          ? 'Armazenamento local no Windows'
+                          : 'Armazenamento neste navegador'}
                     </b>
                     <small>Faça uma cópia antes de migrar ou conectar outro aparelho.</small>
                   </span>
@@ -988,10 +1021,16 @@ export default function App() {
                   },
                   {
                     i: Plus,
-                    n: android?'Sobre o Tigre para Android':desktop ? 'Sobre a versão Windows' : 'Instalar aplicativo',
-                    s: android?"Tigre Financeiro 3.0 · Testes":desktop
-                      ? 'Tigre Financeiro ' + version + ' · Windows x64'
-                      : 'Acesso pelo celular ou computador',
+                    n: android
+                      ? 'Sobre o Tigre para Android'
+                      : desktop
+                        ? 'Sobre a versão Windows'
+                        : 'Instalar aplicativo',
+                    s: android
+                      ? 'Tigre Financeiro 3.0 · Testes'
+                      : desktop
+                        ? 'Tigre Financeiro ' + version + ' · Windows x64'
+                        : 'Acesso pelo celular ou computador',
                     fn: () => pop('install'),
                   },
                   {
@@ -1038,7 +1077,11 @@ export default function App() {
             now={now}
             close={close}
             commit={(data) =>
-              save(data, 'Dados restaurados neste dispositivo', () => {
+              save(data, 'Dados restaurados neste dispositivo. Sincronização desconectada.', () => {
+                resetSync((x) => x + 1)
+                try {
+                  localStorage.removeItem('tigre.sync.link')
+                } catch {}
                 navigate(0)
                 setM(month(now))
                 msg([])
@@ -1114,7 +1157,11 @@ export default function App() {
                 <span className="grow">
                   <b>{view.name}</b>
                   <small>
-                    {view.scheduled ? (view.income ? 'Entrada agendada' : 'Saída agendada') : view.type}
+                    {view.scheduled
+                      ? view.income
+                        ? 'Entrada agendada'
+                        : 'Saída agendada'
+                      : view.type}
                   </small>
                 </span>
                 <strong>{fmt(view.cents)}</strong>
@@ -1167,7 +1214,9 @@ export default function App() {
                     save(
                       {
                         ...db,
-                        items: db.items.map((x) => (x.id === view.id ? { ...x, paid: !x.paid } : x)),
+                        items: db.items.map((x) =>
+                          x.id === view.id ? { ...x, paid: !x.paid } : x,
+                        ),
                       },
                       'Situação atualizada',
                     )
@@ -1244,13 +1293,13 @@ export default function App() {
               </div>
               <p>
                 O disponível considera a renda mensal e os extras recebidos. Descontamos os gastos e
-                reservamos as contas e parcelas manuais do mês. Os agendamentos só alteram o disponível
-                na data escolhida.
+                reservamos as contas e parcelas manuais do mês. Os agendamentos só alteram o
+                disponível na data escolhida.
               </p>
               <p>
-                O previsto soma ao disponível as entradas agendadas e desconta as saídas agendadas. O
-                saldo devedor inclui todas as despesas em aberto, inclusive as agendadas. O Tigre não
-                movimenta o banco.
+                O previsto soma ao disponível as entradas agendadas e desconta as saídas agendadas.
+                O saldo devedor inclui todas as despesas em aberto, inclusive as agendadas. O Tigre
+                não movimenta o banco.
               </p>
               <button className="soft" onClick={() => pop('profile')}>
                 Editar renda
@@ -1285,8 +1334,8 @@ export default function App() {
                 Abra o programa pelo próprio executável.
               </p>
               <p>
-                As finanças ficam na pasta local do usuário, protegidas pelo Windows. Antes de trocar de
-                conta, formatar ou trocar de computador, salve uma cópia com senha.
+                As finanças ficam na pasta local do usuário, protegidas pelo Windows. Antes de
+                trocar de conta, formatar ou trocar de computador, salve uma cópia com senha.
               </p>
               <button className="primary" onClick={() => pop('copies')}>
                 Backup e recuperação
@@ -1294,20 +1343,27 @@ export default function App() {
             </div>
           </Dialog>
         )}
-        {popup === 'install' && android && <Dialog title="Tigre Financeiro · Android Beta" close={close}><p>Os dados locais são apagados ao desinstalar. Exporte um backup antes de trocar de versão.</p></Dialog>}
+        {popup === 'install' && android && (
+          <Dialog title="Tigre Financeiro · Android Beta" close={close}>
+            <p>
+              Os dados locais são apagados ao desinstalar. Exporte um backup antes de trocar de
+              versão.
+            </p>
+          </Dialog>
+        )}
         {popup === 'install' && !desktop && !android && (
           <Dialog title="Instalar o Tigre" close={close}>
             <div className="stack">
               <p>
-                <b>Android</b> · Abra o menu do Chrome e escolha “Adicionar à tela inicial” ou “Instalar
-                aplicativo”.
+                <b>Android</b> · Abra o menu do Chrome e escolha “Adicionar à tela inicial” ou
+                “Instalar aplicativo”.
               </p>
               <p>
                 <b>iPhone ou iPad</b> · No Safari, use Compartilhar e “Adicionar à Tela de Início”.
               </p>
               <p>
-                <b>Computador</b> · Use a opção de instalar este site como aplicativo no menu do Chrome
-                ou Edge, se disponível.
+                <b>Computador</b> · Use a opção de instalar este site como aplicativo no menu do
+                Chrome ou Edge, se disponível.
               </p>
               <small>
                 Os dados ficam neste navegador. Use o backup para transferi-los para o aplicativo do
@@ -1329,20 +1385,20 @@ export default function App() {
                 Planejamento, ajuste limites, crie uma meta e simule parcelas.
               </p>
               <p>
-                Digite um gasto na página inicial ou em Assistente Tigre. Para excluir, digite “apagar
-                último lançamento”. Você também pode abrir um lançamento para editar, excluir ou marcar
-                como pago.
+                Digite um gasto na página inicial ou em Assistente Tigre. Para excluir, digite
+                “apagar último lançamento”. Você também pode abrir um lançamento para editar,
+                excluir ou marcar como pago.
               </p>
               <p>
-                Para agendar, escolha Novo lançamento, Lançamento futuro e depois Entrada ou Saída. Pelo
-                chat, digite “Agende uma saída de 150 para amanhã”. Na Agenda futura, toque no item para
-                editar a data ou cancelar. O Tigre usa a data local e atualiza o orçamento ao reabrir se
-                estiver fechado. Nenhum pagamento ou Pix é enviado.
+                Para agendar, escolha Novo lançamento, Lançamento futuro e depois Entrada ou Saída.
+                Pelo chat, digite “Agende uma saída de 150 para amanhã”. Na Agenda futura, toque no
+                item para editar a data ou cancelar. O Tigre usa a data local e atualiza o orçamento
+                ao reabrir se estiver fechado. Nenhum pagamento ou Pix é enviado.
               </p>
               <p>
-                Para pagamentos mensais, escolha Parcelamento e informe a data do primeiro vencimento.
-                Registre a compra ou a fatura que a inclui uma única vez para não contar o mesmo gasto
-                duas vezes.
+                Para pagamentos mensais, escolha Parcelamento e informe a data do primeiro
+                vencimento. Registre a compra ou a fatura que a inclui uma única vez para não contar
+                o mesmo gasto duas vezes.
               </p>
               <button className="soft" onClick={() => pop('install')}>
                 {desktop || android ? 'Sobre o aplicativo' : 'Instalar no celular ou computador'}

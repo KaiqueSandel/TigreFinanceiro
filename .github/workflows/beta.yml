@@ -34,7 +34,7 @@ jobs:
       - name: Compilar e validar APK assinado para testes
         run: |
           npm run build:android
-          (cd android && bash gradlew --no-daemon :app:assembleDebug)
+          (cd android && bash gradlew --no-daemon --max-workers=3 -I ../native/mirror.gradle :app:assembleDebug)
           mkdir release
           apk=release/TigreFinanceiro-beta.apk
           cp android/app/build/outputs/apk/debug/app-debug.apk "$apk"

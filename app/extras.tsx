@@ -210,9 +210,9 @@ export function Report({
         ))}
         {!warnings.length && <p>Não há gastos com os termos monitorados neste mês.</p>}
         <small>
-          O Tigre procura jogos e skins, apostas, juros, delivery, assinaturas e termos escolhidos por
-          você. Cada despesa entra uma vez na soma. Confira a descrição antes de decidir se faz sentido
-          reduzir.
+          O Tigre procura jogos e skins, apostas, juros, delivery, assinaturas e termos escolhidos
+          por você. Cada despesa entra uma vez na soma. Confira a descrição antes de decidir se faz
+          sentido reduzir.
         </small>
         <button className="textbtn" onClick={plan}>
           Configurar alertas e limites
@@ -286,7 +286,9 @@ export function Plan({
   const [target, targetSet] = useState(
     db.goal ? (db.goal.target / 100).toFixed(2).replace('.', ',') : '',
   )
-  const [saved, savedSet] = useState(db.goal ? (db.goal.saved / 100).toFixed(2).replace('.', ',') : '0')
+  const [saved, savedSet] = useState(
+    db.goal ? (db.goal.saved / 100).toFixed(2).replace('.', ',') : '0',
+  )
   const [end, dateSet] = useState(db.goal?.end || month(shift(now, 11)))
   const [price, cost] = useState(''),
     [n, count] = useState('6'),
@@ -314,8 +316,8 @@ export function Plan({
         <section className="card panel stack">
           <h2>Limites de {label(m).toLowerCase()}</h2>
           <small>
-            O painel avisa a partir de 80% de cada teto. Escolha uma categoria existente para alterar o
-            limite.
+            O painel avisa a partir de 80% de cada teto. Escolha uma categoria existente para
+            alterar o limite.
           </small>
           {limits.map((l) => (
             <div key={l.name}>
@@ -479,8 +481,8 @@ export function Plan({
       <section className="card panel stack">
         <h2>Essa parcela cabe no orçamento?</h2>
         <p>
-          Simule a compra pelo total com juros. A previsão considera a renda e as despesas cadastradas
-          em cada mês.
+          Simule a compra pelo total com juros. A previsão considera a renda e as despesas
+          cadastradas em cada mês.
         </p>
         <div className="statTiles">
           <label>
@@ -494,7 +496,13 @@ export function Plan({
           </label>
           <label>
             Parcelas
-            <input type="number" min="2" max="600" value={n} onChange={(e) => count(e.target.value)} />
+            <input
+              type="number"
+              min="2"
+              max="600"
+              value={n}
+              onChange={(e) => count(e.target.value)}
+            />
           </label>
           <label>
             Primeiro vencimento
@@ -502,7 +510,9 @@ export function Plan({
           </label>
         </div>
         {price && !rows.length && (
-          <small className="amber">Confira o preço, a data e a quantidade de parcelas (2 a 600).</small>
+          <small className="amber">
+            Confira o preço, a data e a quantidade de parcelas (2 a 600).
+          </small>
         )}
         {rows.length > 0 && (
           <>
@@ -534,7 +544,8 @@ export function Plan({
       <section className="card panel stack">
         <h2>Minha lista de atenção</h2>
         <p>
-          Adicione palavras para sinalizar despesas no relatório, como “cafeteria” ou “colecionáveis”.
+          Adicione palavras para sinalizar despesas no relatório, como “cafeteria” ou
+          “colecionáveis”.
         </p>
         <div className="row wrap">
           {watch.map((w) => (
@@ -617,13 +628,14 @@ export function Copies({
             <div className="note">
               <b>{load.name}</b>
               <p>
-                {load.items.length} lançamentos · Renda atual de {cash(baseIncome(load, month(now)))}
+                {load.items.length} lançamentos · Renda atual de{' '}
+                {cash(baseIncome(load, month(now)))}
               </p>
             </div>
             <p>
               {demo
                 ? 'O perfil restaurado substituirá os dados de exemplo.'
-                : 'Ao confirmar, os dados deste perfil serão substituídos. Exporte um backup antes de continuar se quiser manter as duas versões.'}
+                : 'Ao confirmar, a sincronização será desconectada e os dados deste perfil serão substituídos. Exporte um backup antes de continuar se quiser manter as duas versões.'}
             </p>
             <div className="row">
               <button className="soft grow" onClick={() => preview(null)}>
@@ -662,8 +674,8 @@ export function Copies({
             {mode === 'recover' ? (
               <>
                 <p>
-                  Uma cópia automática guarda o orçamento anterior à última alteração confirmada neste
-                  aparelho.
+                  Uma cópia automática guarda o orçamento anterior à última alteração confirmada
+                  neste aparelho.
                 </p>
                 <button
                   className="soft"
@@ -682,8 +694,8 @@ export function Copies({
                 {!desktop && !android && (
                   <>
                     <p>
-                      Usava o Tigre antes desta atualização? Você pode consultar o orçamento antigo da
-                      sua conta e copiá-lo para este navegador.
+                      Usava o Tigre antes desta atualização? Você pode consultar o orçamento antigo
+                      da sua conta e copiá-lo para este navegador.
                     </p>
                     <button
                       className="soft"
@@ -722,7 +734,7 @@ export function Copies({
                     Arquivo do Tigre
                     <input
                       type="file"
-                      accept={android?"*/*":".tigre"}
+                      accept={android ? '*/*' : '.tigre'}
                       onChange={(e) => choose(e.target.files?.[0] || null)}
                     />
                   </label>
@@ -805,7 +817,8 @@ export function Copies({
             )}
             {!desktop && (
               <small>
-                Limpar os dados do aplicativo ou navegador pode apagar seu orçamento local. Guarde uma cópia externa.
+                Limpar os dados do aplicativo ou navegador pode apagar seu orçamento local. Guarde
+                uma cópia externa.
               </small>
             )}
             {busy && <small>Processando…</small>}

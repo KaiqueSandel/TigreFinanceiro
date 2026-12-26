@@ -1,12 +1,20 @@
 'use client'
 import { android, exportAndroid, desktop, exportWindows } from '@/lib/local'
 import { useState, useEffect, useEffectEvent } from 'react'
-import { Bell, CalendarPlus, Copy, ExternalLink, PiggyBank, ShieldCheck, Sparkles } from 'lucide-react'
+import {
+  Bell,
+  CalendarPlus,
+  Copy,
+  ExternalLink,
+  PiggyBank,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react'
 import { cash, today, days, label } from '@/lib/money'
 import { Dialog, type Summary, type Money, Warning } from './ui'
 export async function download(content: BlobPart, name: string, type: string) {
   const file = new Blob([content], { type })
-  if (android) return exportAndroid(file,name)
+  if (android) return exportAndroid(file, name)
   if (desktop) return exportWindows(file, name)
   const url = URL.createObjectURL(file)
   const link = document.createElement('a')
@@ -28,7 +36,10 @@ export function Reminder({
   const [error, setError] = useState('')
   async function calendar() {
     const d = new Date()
-    const when = (d.toTimeString().slice(0, 5) >= time ? days(today(), 1) : today()).replaceAll('-', '')
+    const when = (d.toTimeString().slice(0, 5) >= time ? days(today(), 1) : today()).replaceAll(
+      '-',
+      '',
+    )
     const stamp = d.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z'
     const lines = [
       'BEGIN:VCALENDAR',
@@ -69,8 +80,8 @@ export function Reminder({
         <div className="note">
           <b>Fez alguma compra hoje?</b>
           <p>
-            O Tigre fará essa pergunta uma vez por dia quando o app estiver aberto a partir do horário
-            escolhido.
+            O Tigre fará essa pergunta uma vez por dia quando o app estiver aberto a partir do
+            horário escolhido.
           </p>
         </div>
         <label>
@@ -81,7 +92,12 @@ export function Reminder({
           className="primary"
           disabled={!time}
           onClick={async () => {
-            if (!desktop && !android && 'Notification' in window && Notification.permission === 'default') {
+            if (
+              !desktop &&
+              !android &&
+              'Notification' in window &&
+              Notification.permission === 'default'
+            ) {
               try {
                 await Notification.requestPermission()
               } catch {}
@@ -98,8 +114,8 @@ export function Reminder({
           </button>
         )}
         <p>
-          No navegador, você pode permitir notificações do sistema. Para receber o lembrete com o app
-          fechado, importe o evento com alarme no seu calendário.
+          No navegador, você pode permitir notificações do sistema. Para receber o lembrete com o
+          app fechado, importe o evento com alarme no seu calendário.
         </p>
         <button className="soft" disabled={!time} onClick={calendar}>
           <CalendarPlus />
@@ -218,8 +234,8 @@ export function Learn({ t, m, fmt }: { t: Summary; m: string; fmt: Money }) {
             Reserva de emergência
           </h3>
           <p>
-            Para imprevistos, pesquise opções de baixo risco com resgate rápido. Verifique o prazo de
-            liquidação e se há carência.
+            Para imprevistos, pesquise opções de baixo risco com resgate rápido. Verifique o prazo
+            de liquidação e se há carência.
           </p>
           <a
             className="textbtn"

@@ -67,11 +67,17 @@ const bridge: Bridge | undefined =
     ? (window as unknown as { chrome?: { webview: Bridge } }).chrome?.webview
     : undefined
 declare global {
-  interface Window {saveAndroid?:(name:string,content:string,type:string)=>Promise<void>}
+  interface Window {
+    saveAndroid?: (name: string, content: string, type: string) => Promise<void>
+  }
 }
-export const android=typeof window!=='undefined' && !!window.saveAndroid
-export async function exportAndroid(file:Blob,name:string){
- await window.saveAndroid!(name,b64(new Uint8Array(await file.arrayBuffer())),file.type.split(';')[0]||'application/octet-stream')
+export const android = typeof window !== 'undefined' && !!window.saveAndroid
+export async function exportAndroid(file: Blob, name: string) {
+  await window.saveAndroid!(
+    name,
+    b64(new Uint8Array(await file.arrayBuffer())),
+    file.type.split(';')[0] || 'application/octet-stream',
+  )
 }
 export const desktop = !!bridge
 export function native(cmd: string): Promise<string> {
@@ -183,12 +189,15 @@ export async function writeLocal(data: Ledger, rev: number) {
 const enc = new TextEncoder()
 const b64 = (data: Uint8Array) => {
   let s = ''
-  for (let i = 0; i < data.length; i += 8192) s += String.fromCharCode(...data.subarray(i, i + 8192))
+  for (let i = 0; i < data.length; i += 8192)
+    s += String.fromCharCode(...data.subarray(i, i + 8192))
   return btoa(s)
 }
 const un64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 async function backupKey(pass: string, salt: Uint8Array<ArrayBuffer>) {
-  const base = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey'])
+  const base = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, [
+    'deriveKey',
+  ])
   return crypto.subtle.deriveKey(
     { name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt },
     base,
@@ -229,6 +238,8 @@ export async function restore(text: string, pass: string) {
 }
 
 export async function exportWindows(file: Blob, name: string) {
-  const result = await native('export ' + name + '|' + b64(new Uint8Array(await file.arrayBuffer())))
+  const result = await native(
+    'export ' + name + '|' + b64(new Uint8Array(await file.arrayBuffer())),
+  )
   if (result !== 'ok') throw Error('O Windows não confirmou a exportação.')
 }

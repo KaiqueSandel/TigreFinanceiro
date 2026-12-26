@@ -33,6 +33,8 @@ export function CloudPanel(props: Props) {
       busy = false,
       pending = false,
       failed = false
+    let timerRetry: ReturnType<typeof setTimeout> | undefined
+    let retryMs = 1200
     const { cloud, secret } = session
     const key = 'tigre.sync.v1/' + cloud.scope
     async function run(answer?: Answer) {
@@ -50,11 +52,13 @@ export function CloudPanel(props: Props) {
         statusSet('Aguardando fim da edição')
         return
       }
+      clearTimeout(timerRetry)
       busy = true
       setRunning(true)
       statusSet('Sincronizando…')
       try {
-        const raw = localStorage.getItem(key)
+        const raw =
+          localStorage.getItem('tigre.sync.link') === key ? localStorage.getItem(key) : null
         const base: Packet | null = raw ? JSON.parse(raw) : null
         const result = await reconcile(
           cloud,
@@ -65,8 +69,10 @@ export function CloudPanel(props: Props) {
           () => live && !latest.current.blocked && latest.current.rev === p.rev,
           p.save,
           (packet) => {
-            if (live && raw !== JSON.stringify(packet))
+            if (live && raw !== JSON.stringify(packet)) {
               localStorage.setItem(key, JSON.stringify(packet))
+              localStorage.setItem('tigre.sync.link', key)
+            }
           },
           answer,
         )
@@ -75,6 +81,7 @@ export function CloudPanel(props: Props) {
           pending = true
           return
         }
+        retryMs = 1200
         ask(result === 'ok' ? null : result)
         statusSet(
           result === 'ok'
@@ -87,6 +94,17 @@ export function CloudPanel(props: Props) {
         if (!live) return
         ask(null)
         const msg = (e as Error).message
+        if (
+          navigator.onLine &&
+          ['unavailable', 'deadline-exceeded', 'aborted', 'network-request-failed'].includes(
+            (e as { code: string }).code,
+          )
+        ) {
+          statusSet('Reconectando · salvo localmente')
+          timerRetry = setTimeout(() => run(), retryMs)
+          retryMs = Math.min(30000, retryMs * 2)
+          return
+        }
         statusSet(
           !navigator.onLine
             ? 'Offline · salvo localmente'
@@ -109,7 +127,14 @@ export function CloudPanel(props: Props) {
     }
     trigger.current = run
     const retry = () => void run()
-    const offline = () => statusSet('Offline · salvo localmente')
+    const offline = () => {
+      statusSet('Offline · salvo localmente')
+      void cloud.network(false).catch(() => {})
+    }
+    const online = () => {
+      statusSet('Reconectando · salvo localmente')
+      void cloud.network(true).then(retry, retry)
+    }
     const stop = cloud.listen(retry, () => {
       failed = true
       retry()
@@ -117,7 +142,7 @@ export function CloudPanel(props: Props) {
     const timer = setInterval(() => {
       if (failed) retry()
     }, 45000)
-    window.addEventListener('online', retry)
+    window.addEventListener('online', online)
     window.addEventListener('offline', offline)
     window.addEventListener('focus', retry)
     retry()
@@ -125,8 +150,9 @@ export function CloudPanel(props: Props) {
       live = false
       trigger.current = () => {}
       clearInterval(timer)
+      clearTimeout(timerRetry)
       stop()
-      window.removeEventListener('online', retry)
+      window.removeEventListener('online', online)
       window.removeEventListener('offline', offline)
       window.removeEventListener('focus', retry)
       void cloud.close().catch(() => {})
