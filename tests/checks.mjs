@@ -10,7 +10,7 @@ import { test } from 'node:test'
 const bundled = await build({
   stdin: {
     contents:
-      'export * from "./lib/money"; export * from "./lib/csv"; export * as ledger from "./app/api/ledger/route";export * from "./lib/local";export * from "./lib/analysis";export * from "./lib/report"',
+      'export * from "./lib/money"; export * from "./lib/salary"; export * from "./lib/csv"; export * as ledger from "./app/api/ledger/route";export * from "./lib/local";export * from "./lib/analysis";export * from "./lib/report"',
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -47,6 +47,11 @@ globalThis.testEnv = {
 }
 const {
   parseLine,
+  applyIncome,
+  calculateSalary,
+  payroll2026,
+  emptySalary,
+  baseIncome,
   settleDue,
   cents,
   deleteMatch,
@@ -118,7 +123,10 @@ test('Month boundaries, leap years, 31st and exact cent allocation', () => {
 })
 test('Paid and pending amounts, income effective dates and thresholds', () => {
   const x = totals(fixture, '2026-12')
-  assert.deepEqual([x.free, x.income, x.spent, x.used, x.debt], [304000, 800000, 496000, 62, 146780])
+  assert.deepEqual(
+    [x.free, x.income, x.spent, x.used, x.debt],
+    [304000, 800000, 496000, 62, 146780],
+  )
   for (const [value, state] of [
     [699, 'Sob controle'],
     [700, 'Atenção'],
@@ -312,13 +320,25 @@ test('Brazilian chat scheduling separates money from dates and accepts descripti
   )
   for (const [command, name, amount, day, income] of [
     ['Agende uma entrada de 300 pra amanhã', 'Entrada agendada', 30000, '2026-12-27', true],
-    ['Agende uma saída de R$ 1.234,50 de aluguel pro dia 30', 'Aluguel', 123450, '2026-12-30', false],
+    [
+      'Agende uma saída de R$ 1.234,50 de aluguel pro dia 30',
+      'Aluguel',
+      123450,
+      '2026-12-30',
+      false,
+    ],
     ['vou receber 85,40 de freela dia 5', 'Freela', 8540, '2027-01-05', true],
     ['Vou pagar 50 de internet em 04/01', 'Internet', 5000, '2027-01-04', false],
     ['Programar entrada de 10 de bônus para o dia 3 de janeiro', 'Bônus', 1000, '2027-01-03', true],
     ['agendar despesa de 120 no mercado daqui a 7 dias', 'Mercado', 12000, '2027-01-02', false],
     ['Agende para o dia 30/12/2026 uma saída de 25', 'Saída agendada', 2500, '2026-12-30', false],
-    ['Agende uma entrada de 40 dia 30 do mês que vem', 'Entrada agendada', 4000, '2027-01-30', true],
+    [
+      'Agende uma entrada de 40 dia 30 do mês que vem',
+      'Entrada agendada',
+      4000,
+      '2027-01-30',
+      true,
+    ],
     ['Vai entrar 250 de freela amanhã', 'Freela', 25000, '2026-12-27', true],
     ['Entrada de 100 depois de amanhã', 'Entrada agendada', 10000, '2026-12-28', true],
   ]) {
@@ -411,7 +431,10 @@ test('Rescheduling and cancellation only affect the selected entry and projectio
   assert.equal(totals(moved, '2026-12').free, 100000)
   assert.equal(totals(moved, '2027-01').free, 108000)
   assert.equal(settleDue(moved, '2026-12-28').items[0].paid, false)
-  assert.equal(totals(settleDue({ ...moved, items: [] }, '2027-01-05'), '2027-01').available, 100000)
+  assert.equal(
+    totals(settleDue({ ...moved, items: [] }, '2027-01-05'), '2027-01').available,
+    100000,
+  )
 })
 test('Saved and restored schedules retain their due date and work offline after a missed day', async () => {
   const entry = { ...parseLine('Agende entrada de 12,34 para amanhã', today), id: 'future' }
@@ -425,5 +448,111 @@ test('Saved and restored schedules retain their due date and work offline after 
   assert.equal(totals(settleDue(copy, '2026-12-22'), '2026-12').extra, 1234)
   const pdf = await reportPDF(copy, '2026-12', today, true)
   if (process.env.PDF_SCHEDULE) writeFileSync(process.env.PDF_SCHEDULE, pdf)
+  assert.ok(pdf.length > 1000)
+})
+
+const calc = (values, period = '2026-12') => calculateSalary({ ...emptySalary, ...values }, period)
+test('INSS 2026 truncates each band, including at the contribution cap', () => {
+  for (const [gross, inss] of [
+    [1, 0],
+    [162100, 12157],
+    [290284, 23693],
+    [435427, 41110],
+    [500000, 50150],
+    [847555, 98807],
+    [950000, 98807],
+  ])
+    assert.equal(payroll2026(gross, 0).inss, inss)
+})
+test('IRRF 2026 uses the better deduction, reduction on gross and waiver of small retentions', () => {
+  assert.equal(payroll2026(500000, 0).irrf, 0)
+  assert.equal(payroll2026(500000, 0).simplified, true)
+  assert.equal(payroll2026(500001, 0).irrf, 0)
+  assert.equal(payroll2026(502000, 0).waived, true)
+  assert.deepEqual(payroll2026(600000, 0), {
+    inss: 64150,
+    taxable: 535850,
+    simplified: false,
+    reduction: 17975,
+    irrf: 38511,
+    waived: false,
+  })
+  assert.equal(payroll2026(600000, 2).irrf, 28083)
+  assert.equal(payroll2026(735000, 0).reduction, 0)
+  assert.equal(payroll2026(735001, 0).reduction, 0)
+  assert.equal(payroll2026(1200000, 0).irrf, 211955)
+})
+test('Transport uses actual cost or the basic salary cap, other deductions do not reduce tax', () => {
+  const draft = { gross: '6.000,00', useVT: true, basic: '5000', vtCost: '420', other: '32.01' }
+  const r = calc(draft).result
+  assert.equal(r.transport, 30000)
+  assert.equal(r.irrf, 38511)
+  assert.equal(r.net, 464138)
+  assert.equal(calc({ ...draft, vtCost: '92,64' }).result.transport, 9264)
+  assert.equal(calc({ ...draft, basic: '' }).result.transport, 36000)
+  assert.equal(calc({ ...draft, useVT: false }).result.transport, 0)
+})
+test('Payslip preserves actual withholding, including zero, and works outside 2026', () => {
+  const draft = {
+    gross: '3.000,00',
+    manual: true,
+    inss: '251,91',
+    irrf: '0',
+    transport: '102.18',
+    other: '13,49',
+  }
+  assert.equal(calc(draft, '2027-01').result.net, 263242)
+  assert.ok(calc({ gross: '3100' }, '2027-01').error)
+  assert.ok(calc({ ...draft, irrf: '' }).error)
+  assert.equal(calc({ ...draft, inss: '0,00', irrf: '2,90' }).result.irrf, 290)
+})
+test('Invalid amounts, excessive discounts and malformed dependent counts cannot be applied', () => {
+  for (const bad of [
+    { gross: '0' },
+    { gross: '-33' },
+    { gross: 'abc' },
+    { other: '-5' },
+    { other: '3,424' },
+    { dependents: '2.5' },
+    { other: '3000' },
+    { useVT: true, vtCost: '' },
+    { useVT: true, basic: '5001', vtCost: '100' },
+    { manual: true, inss: 'n/a', irrf: '0' },
+  ])
+    assert.ok(calc({ gross: '3000', ...bad }).error)
+  assert.throws(() => applyIncome(null, 'Teste', '2026-12', 0))
+  assert.throws(() => applyIncome(null, 'Teste', '2026-13', 1500))
+})
+test('New profile contains only the final net income with no extra transaction or payroll details', () => {
+  const { net } = calc({ gross: '3500' }).result
+  const data = validate(applyIncome(null, ' Exemplo ', '2026-12', net))
+  assert.deepEqual(data, { name: 'Exemplo', items: [], incomes: { '2026-12': 319142 } })
+  assert.equal(totals(data, '2026-12').limit, 255313)
+})
+test('Editing an existing profile keeps prior income, future raises, schedules, limits, backup and report', async () => {
+  const before = validate({
+    ...fixture,
+    incomes: { '2026-11': 300000, '2027-02': 380000 },
+    items: [
+      ...fixture.items,
+      { ...parseLine('Agende uma saída de 90 para amanhã', today), id: 'future-salary' },
+    ],
+  })
+  const snapshot = structuredClone(before)
+  const changed = validate(applyIncome(before, before.name, '2026-12', 319142))
+  assert.deepEqual(before, snapshot)
+  assert.deepEqual(changed, { ...before, incomes: { ...before.incomes, '2026-12': 319142 } })
+  assert.equal(baseIncome(changed, '2026-11'), 300000)
+  assert.equal(baseIncome(changed, '2027-01'), 319142)
+  assert.equal(baseIncome(changed, '2027-02'), 380000)
+  assert.equal(baseIncome(applyIncome(before, before.name, '2026-11', 310000), '2026-10'), 300000)
+  assert.equal(totals(changed, '2026-12').scheduledOut, 9000)
+  assert.equal(totals(changed, '2026-12').free - totals(before, '2026-12').free, 19142)
+  assert.deepEqual(
+    await restore(await backup(changed, 'backup-local-22'), 'backup-local-22'),
+    changed,
+  )
+  const pdf = await reportPDF(changed, '2026-12', today, true)
+  if (process.env.PDF_SALARY) writeFileSync(process.env.PDF_SALARY, pdf)
   assert.ok(pdf.length > 1000)
 })

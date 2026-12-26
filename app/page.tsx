@@ -1,4 +1,5 @@
 'use client'
+import { version } from '../package.json'
 import { useEffect, useState, useRef } from 'react'
 import {
   Bell,
@@ -976,7 +977,7 @@ export default function App() {
                     i: Plus,
                     n: desktop ? 'Sobre a versão Windows' : 'Instalar aplicativo',
                     s: desktop
-                      ? 'Tigre Financeiro 2.1 · Windows x64'
+                      ? 'Tigre Financeiro ' + version + ' · Windows x64'
                       : 'Acesso pelo celular ou computador',
                     fn: () => pop('install'),
                   },
@@ -1264,7 +1265,7 @@ export default function App() {
           </Dialog>
         )}
         {popup === 'install' && desktop && (
-          <Dialog title="Tigre Financeiro 2.1" close={close}>
+          <Dialog title={'Tigre Financeiro ' + version} close={close}>
             <div className="stack">
               <p>
                 Aplicativo local para Windows de 64 bits. A interface usa o Microsoft Edge WebView2.

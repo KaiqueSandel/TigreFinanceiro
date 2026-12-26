@@ -2,6 +2,7 @@
 from pathlib import Path
 from hashlib import sha256
 import pefile
+import json
 import xml.etree.ElementTree as ET
 
 out = Path("outputs/win")
@@ -22,6 +23,12 @@ for i, name in enumerate(files, start=200):
     assert assets[i] == (out / name).read_bytes(), name
 manifest = read(resources[24].directory.entries[0])
 assert ET.fromstring(manifest).find(".//{*}requestedExecutionLevel").get("level") == "asInvoker"
+version = json.loads(Path("package.json").read_text())["version"] + ".0"
+assert ET.fromstring(manifest).find(".//{*}assemblyIdentity").get("version") == version
+vi = pe.VS_FIXEDFILEINFO[0]
+assert [vi.FileVersionMS >> 16, vi.FileVersionMS & 65535, vi.FileVersionLS >> 16, vi.FileVersionLS & 65535] == list(map(int, version.split(".")))
+assert Path("LICENSE").read_bytes() in assets[208]
+assert b"TigreFinanceiro_v2" in assets[202] and b"QA22Local" not in assets[202]
 dll = pefile.PE(data=assets[200])
 assert dll.FILE_HEADER.Machine == 0x8664
 assert b'CreateCoreWebView2EnvironmentWithOptions' in [s.name for s in dll.DIRECTORY_ENTRY_EXPORT.symbols]

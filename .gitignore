@@ -43,3 +43,14 @@ yarn-error.log*
 
 # OS metadata
 .DS_Store
+
+# Perfis locais, extratos e SDKs
+*.tigre
+*.dat
+*.sqlite*
+*.db
+*.csv
+*.pfx
+*.key
+/windows/sdk/
+/release/

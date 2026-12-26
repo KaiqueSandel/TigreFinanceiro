@@ -2399,3 +2399,30 @@ li + li {
     padding: 2px;
   }
 }
+
+.salaryLauncher {
+  display: flex; align-items: center; gap: 12px; padding: 13px 15px;
+  background: #201b2b; color: #ddcaff; border: 1px solid #493566;
+  font-size: .96rem; font-weight: 600; border-radius: 13px;
+}
+.salaryLauncher:hover { background: #2b203e; border-color: var(--violet); }
+.salaryLauncher svg {color: var(--violet); width: 24px; height: 24px}
+.salaryLauncher small, .salaryCalc small { color: #bebacb; font-size: .875rem; font-weight: 430; display: block }
+.salaryLauncher small {margin-top: 2px}
+.salaryCalc.stack {gap: 14px}
+.salaryCalc p {color:#c5c2d0; font-size: .9rem}
+.salaryCalc .red {color:var(--red)}
+.salaryCalc .fields {align-items: end}
+.salaryResult {border-radius: 14px; background: #101015; padding: 15px 17px; border: 1px solid #33333f}
+.salaryResult dl,.salaryResult dd {margin:0}
+.salaryResult dl {display:grid; gap:6px; font-size:.91rem; font-variant-numeric:tabular-nums}
+.salaryResult dl div,.salaryResult summary {display:flex; justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.salaryResult dt {color:#bcb8c8}
+.salaryResult .netRow {border-top:1px solid #34333c; margin-top:5px; padding-top:10px; font-weight:640; font-size:1.09rem}
+.salaryResult .netRow dt {color:var(--txt)}
+.salaryResult .netRow dd {color:var(--green)}
+.salaryResult summary {list-style:none;color:#c4a2ff;cursor:pointer;font-size:.875rem;margin-top:11px}
+.salaryResult summary svg {width:17px}
+.salaryResult details[open] svg {transform: rotate(180deg)}
+.salaryResult details p {margin-top:6px}
+@media(max-width:360px){.salaryCalc .fields{grid-template-columns:1fr}.salaryCalc .row{flex-direction:column;align-items:stretch}}

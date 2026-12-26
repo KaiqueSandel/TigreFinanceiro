@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import {
+  Calculator,
   Trash2,
   CalendarClock,
   ArrowDownLeft,
@@ -25,6 +26,8 @@ import {
   baseIncome,
 } from '@/lib/money'
 import { Dialog, ItemIcon } from './ui'
+import { SalaryCalculator } from './salary'
+import { applyIncome, emptySalary } from '@/lib/salary'
 import { importCSV } from '@/lib/csv'
 export type Draft = Omit<Item, 'id'>
 type Basic = { close: () => void; now: string }
@@ -276,7 +279,8 @@ export function EntryForm({
                   changeKind('Parcelamento')
                   setCat('Compras')
                 }
-                if (recurring && !['Despesa comum', 'Pix', 'Supermercado'].includes(k)) setPaid(false)
+                if (recurring && !['Despesa comum', 'Pix', 'Supermercado'].includes(k))
+                  setPaid(false)
               }}
             >
               {Object.keys(kinds)
@@ -385,10 +389,12 @@ export function EntryForm({
                     : 'Escolha uma data futura'}
                 </b>
                 <small>
-                  O valor já entra na previsão. O saldo disponível muda na data agendada, sem movimentar
-                  sua conta bancária.
+                  O valor já entra na previsão. O saldo disponível muda na data agendada, sem
+                  movimentar sua conta bancária.
                 </small>
-                {income && <small>Inclua só valores extras, sem repetir o salário do perfil.</small>}
+                {income && (
+                  <small>Inclua só valores extras, sem repetir o salário do perfil.</small>
+                )}
               </div>
             </div>
           </>
@@ -472,8 +478,8 @@ export function EntryForm({
                 </p>
               )}
               <p>
-                Ao salvar, as primeiras {Math.max(0, count - left)} parcelas ficarão pagas. As próximas
-                só serão baixadas quando você confirmar o pagamento.
+                Ao salvar, as primeiras {Math.max(0, count - left)} parcelas ficarão pagas. As
+                próximas só serão baixadas quando você confirmar o pagamento.
               </p>
             </div>
           </>
@@ -499,7 +505,8 @@ export function EntryForm({
             </label>
             {income ? (
               <small>
-                Registre apenas receitas extras. A renda mensal já entra automaticamente no orçamento.
+                Registre apenas receitas extras. A renda mensal já entra automaticamente no
+                orçamento.
               </small>
             ) : (
               recurring && (
@@ -580,6 +587,25 @@ export function Setup({
     first ? '' : (baseIncome(data, m) / 100).toFixed(2).replace('.', ','),
   )
   const [error, setError] = useState('')
+  const [calculating, setCalculating] = useState(false)
+  const [draft, setDraft] = useState(emptySalary)
+  const [applied, setApplied] = useState(false)
+  if (calculating)
+    return (
+      <SalaryCalculator
+        draft={draft}
+        change={setDraft}
+        period={m}
+        current={cents(income)}
+        close={() => setCalculating(false)}
+        apply={(amount) => {
+          setIncome((amount / 100).toFixed(2).replace('.', ','))
+          setApplied(true)
+          setError('')
+          setCalculating(false)
+        }}
+      />
+    )
   return (
     <Dialog title={first ? 'Comece seu orçamento' : 'Perfil e renda mensal'} close={close}>
       <form
@@ -588,17 +614,13 @@ export function Setup({
           e.preventDefault()
           if (!name.trim() || !cents(income) || !validDate(m + '-01'))
             return setError('Preencha o nome e uma renda mensal maior que zero.')
-          save(
-            first
-              ? { items: [], name: name.trim(), incomes: { [m]: cents(income) } }
-              : { ...data, name: name.trim(), incomes: { ...data.incomes, [m]: cents(income) } },
-          )
+          save(applyIncome(first ? null : data, name, m, cents(income)))
         }}
       >
         {first && (
           <p>
-            Os exemplos serão removidos. Seu orçamento é local. Se outra pessoa usar este computador,
-            usem perfis separados do navegador ou do Windows.
+            Os exemplos serão removidos. Seu orçamento é local. Se outra pessoa usar este
+            computador, usem perfis separados do navegador ou do Windows.
           </p>
         )}
         <label>
@@ -612,17 +634,6 @@ export function Setup({
             placeholder="Seu nome"
           />
         </label>
-        <label>
-          Renda mensal total (R$)
-          <input
-            inputMode="decimal"
-            value={income}
-            maxLength={18}
-            required
-            placeholder="0,00"
-            onChange={(e) => setIncome(e.target.value)}
-          />
-        </label>
         {!first && (
           <label>
             A partir de qual mês?
@@ -632,11 +643,44 @@ export function Setup({
               value={m}
               onChange={(e) => {
                 setM(e.target.value)
+                setApplied(false)
+                setDraft(emptySalary)
                 if (e.target.value)
                   setIncome((baseIncome(data, e.target.value) / 100).toFixed(2).replace('.', ','))
               }}
             />
           </label>
+        )}
+        <label>
+          Renda mensal total (R$)
+          <input
+            inputMode="decimal"
+            value={income}
+            maxLength={18}
+            required
+            placeholder="0,00"
+            onChange={(e) => {
+              setApplied(false)
+              setIncome(e.target.value)
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          className="salaryLauncher"
+          disabled={!validDate(m + '-01')}
+          onClick={() => setCalculating(true)}
+        >
+          <Calculator />
+          <span>
+            Calcular salário líquido<small>Salário bruto, INSS, IRRF e outros descontos</small>
+          </span>
+        </button>
+        {applied && (
+          <small className="green" role="status">
+            Líquido aplicado. Confira a renda antes de salvar. Você pode incluir outras rendas fixas
+            no mesmo campo.
+          </small>
         )}
         <div className="note">
           Some todas as fontes de renda fixa que você tem disponíveis no mês. O limite seguro de 80%
@@ -753,8 +797,8 @@ export function Importer({
       <div className="stack">
         {demo && (
           <div className="note">
-            Na demonstração, use somente arquivos de teste. Para importar e salvar seus dados, inicie
-            seu perfil.
+            Na demonstração, use somente arquivos de teste. Para importar e salvar seus dados,
+            inicie seu perfil.
           </div>
         )}
         <p>
@@ -794,9 +838,9 @@ export function Importer({
         {review && (
           <>
             <div className="note">
-              {review.items.length} disponíveis · {review.dupes} possíveis duplicados · {review.invalid}{' '}
-              linhas inválidas ou sem valor. Confira as despesas já lançadas. Selecione somente entradas
-              extras para não duplicar a renda fixa.
+              {review.items.length} disponíveis · {review.dupes} possíveis duplicados ·{' '}
+              {review.invalid} linhas inválidas ou sem valor. Confira as despesas já lançadas.
+              Selecione somente entradas extras para não duplicar a renda fixa.
             </div>
             <div className="scrollList">
               {review.items.map((x) => (

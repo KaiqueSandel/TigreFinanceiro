@@ -3,6 +3,9 @@ import { build } from 'esbuild'
 import { mkdirSync, copyFileSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { execFileSync } from 'node:child_process'
+const {version} = JSON.parse(readFileSync('package.json','utf8'))
+if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Versão numérica inválida')
+const winVersion = version + '.0'
 const sdk = resolve(process.env.WEBVIEW2_SDK || 'windows/sdk')
 const zig = process.env.ZIG || 'zig'
 const out = resolve('outputs/win')
@@ -10,6 +13,7 @@ mkdirSync(out, { recursive: true })
 const output = (file) => join(out, file)
 const include = join(sdk, 'build/native/include')
 const licenseList = [
+  'LICENSE',
   join(sdk, 'LICENSE.txt'),
   join(sdk, 'NOTICE.txt'),
   'public/inter-license.txt',
@@ -36,7 +40,7 @@ writeFileSync(
     .join('\n\n'),
 )
 copyFileSync(join(sdk, 'build/native/x64/WebView2Loader.dll'), output('loader.dll'))
-copyFileSync('windows/manifest.xml', output('manifest.xml'))
+writeFileSync(output('manifest.xml'), readFileSync('windows/manifest.xml', 'utf8').replace(/version="[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+"/, 'version="' + winVersion + '"'))
 for (const name of ['tigre192.png', 'inter.woff2', 'tigre.webp', 'favicon.svg'])
   copyFileSync('public/' + name, output(name))
 copyFileSync('app/globals.css', output('style.css'))
@@ -86,8 +90,8 @@ writeFileSync(
 207 RCDATA "tigre192.png"
 208 RCDATA "licencas.txt"
 1 VERSIONINFO
-FILEVERSION 2,1,0,0
-PRODUCTVERSION 2,1,0,0
+FILEVERSION ${winVersion.replaceAll('.', ',')}
+PRODUCTVERSION ${winVersion.replaceAll('.', ',')}
 FILEOS 0x40004
 FILETYPE 1
 BEGIN
@@ -99,8 +103,8 @@ BEGIN
     VALUE "ProductName", "Tigre Financeiro"
     VALUE "InternalName", "TigreFinanceiro"
     VALUE "OriginalFilename", "TigreFinanceiro.exe"
-    VALUE "FileVersion", "2.1.0.0"
-    VALUE "ProductVersion", "2.1"
+    VALUE "FileVersion", "${winVersion}"
+    VALUE "ProductVersion", "${version}"
   END
  END
  BLOCK "VarFileInfo"
